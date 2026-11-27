@@ -1,0 +1,14 @@
+{
+  "showPassPrice": {
+    "US": { "amountMinor": 499, "currency": "USD" },
+    "CA": { "amountMinor": 699, "currency": "CAD" }
+  },
+  "recommendationRadius": { "defaultMiles": 100, "defaultKm": 160 },
+  "geofence": {
+    "bufferMiles": 0.25,
+    "recheckIntervalSeconds": 180,
+    "maxAccuracyMeters": 100,
+    "maxPlausibleSpeedKmh": 900
+  },
+  "catalogMatchConfidenceThreshold": 0.85
+}

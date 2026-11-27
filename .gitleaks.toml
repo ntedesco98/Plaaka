@@ -1,0 +1,8 @@
+title = "Plaaka gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documented placeholders and the scanner's own self-test"
+paths = ['''scripts/check-client-bundles\.mjs''', '''\.env\.example''', '''docker-compose\.yml''']
