@@ -1,8 +1,20 @@
 # ADR 0002 — Payments and App Store / Google Play policy (USA + Canada)
 
-- **Status:** Proposed. **Blocks Phase 4. Needs owner decisions (see "Questions for the owner").**
+- **Status:** **Accepted: hybrid model** (owner decision, 2026-11-27). Supersedes the earlier "store billing only" proposal below.
 - **Date:** 2026-11-27
 - **Research caveat:** This reflects public reporting as of November 2026. Several points are still in litigation and the sources conflict. Every item marked ⚠️ must be re-checked against Apple's App Review Guidelines, Apple's StoreKit External Purchase docs, and Google's Play Console Help before Phase 4 ships.
+
+## Accepted decision: hybrid (web pre-purchase first, in-app fallback)
+
+1. **Default path, on the web (Stripe).** During show registration on the website, the user **buys a Show Pass that is charged only on verified entry**. They save a card (SetupIntent) and explicitly agree to that deferred charge. The decision to buy happens on the web. When the app later verifies the user inside the zone, the **backend** charges the saved card off-session (PaymentIntent, `off_session: true`). The app only *redeems* a pass already bought on the web (Apple 3.1.3(b) multiplatform; Google allows consuming content bought elsewhere). Card holds expire in about 7 days, so we save the card and charge on arrival rather than place a hold.
+2. **Fallback, in the app (store billing).** Only for a user who is **verified in the zone and has no web pass** (or whose saved card failed): an "Unlock show" consumable bought through Apple IAP or Google Play Billing. This also satisfies 3.1.3(b)'s "also available as in-app purchase" wording, which lowers review risk.
+3. **US storefronts only:** next to the in-app option, the app may also show "Buy on plaaka.com". This is legal on the Apple US storefront (0% fee today, possibly 15% or 5% after the remand) and in Google's US external-links program (a service fee applies). **The Canadian app never mentions or links to web purchase.**
+4. **The app never shows a price for the web pass and never has a web-purchase call-to-action** outside the US storefronts. It shows "Pass ready, charged when you check in" or "No pass for this show".
+5. **Failed web charge:** access stays locked. The app shows the in-app fallback, plus (US only) a link to update the card on the web.
+6. **Exactly once per (user, show)** across *both* paths: one `show_passes` row with a unique `(user_id, show_id)`, whatever its source (`stripe` | `apple` | `google`). A store purchase is blocked if a web pass was already charged, and the reverse.
+7. **Tax:** Stripe Tax on the web path. The stores handle tax on the fallback path.
+
+The research and analysis below is kept for context.
 
 ## What we're selling
 
@@ -60,7 +72,7 @@ In-app, **native** non-IAP payment processing (for example a Stripe payment shee
 | Currency is set by the show's country (§8) | IAP prices follow the **user's storefront**, not the show. A Canadian Apple ID at a US show pays in CAD at that storefront's price. | Two products, `show_pass_us` and `show_pass_ca`. The server picks the product by **show country**, and each is priced per storefront to match: `show_pass_us` ≈ USD 4.99 on the US store and its CAD equivalent on the CA store, and vice versa. The display currency will still be the storefront's. |
 | Users who never enter are never charged | ✅ Compatible: purchase only happens after verified entry. | — |
 
-## Questions for the owner
+## Questions for the owner (resolved 2026-11-27: hybrid accepted; RevenueCat and small business programs still to confirm in Phase 4)
 
 1. Approve the launch matrix: **store billing only on mobile**, with US link-outs as later toggles?
 2. Approve the two-product approach for the show-country versus storefront currency mismatch?

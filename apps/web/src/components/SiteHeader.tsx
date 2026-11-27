@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ThemePreference } from '@plaaka/types';
 import { Logo } from './Logo';
+import { AuthNav } from './AuthNav';
 import { ThemeSwitcher } from './ThemeSwitcher';
 
 export function SiteHeader({ theme }: { theme: ThemePreference }) {
@@ -9,7 +10,10 @@ export function SiteHeader({ theme }: { theme: ThemePreference }) {
       <Link href="/" className="brand-link" aria-label="Plaaka home">
         <Logo height={28} label={null} />
       </Link>
-      <ThemeSwitcher initial={theme} />
+      <div className="header-right">
+        <ThemeSwitcher initial={theme} />
+        <AuthNav />
+      </div>
     </header>
   );
 }

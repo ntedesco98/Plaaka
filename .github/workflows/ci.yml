@@ -28,6 +28,18 @@ jobs:
   verify:
     name: Lint, typecheck, test
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: plaaka
+          POSTGRES_PASSWORD: plaaka
+          POSTGRES_DB: plaaka_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U plaaka" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://plaaka:plaaka@localhost:5432/plaaka_test
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -36,9 +48,52 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Install Postgres extensions (done by infra, not the app role)
+        run: psql "$TEST_DATABASE_URL" -c 'create extension if not exists postgis; create extension if not exists citext; create extension if not exists pg_trgm;'
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+
+  web-a11y-e2e:
+    name: Web sign-up walkthrough (keyboard + axe, real API)
+    runs-on: ubuntu-latest
+    needs: verify
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: plaaka
+          POSTGRES_PASSWORD: plaaka
+          POSTGRES_DB: plaaka
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U plaaka" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://plaaka:plaaka@localhost:5432/plaaka
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: npx playwright install --with-deps chromium
+      - run: psql "$DATABASE_URL" -c 'create extension if not exists postgis; create extension if not exists citext; create extension if not exists pg_trgm;'
+      - run: pnpm turbo run build --filter=@plaaka/api --filter=@plaaka/web
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:4100
+          NEXT_TELEMETRY_DISABLED: '1'
+      - run: node apps/api/dist/db/migrate.js
+      - name: Start API and web
+        run: |
+          (cd apps/api && PORT=4100 CORS_ORIGINS=http://localhost:3100 PUBLIC_WEB_ORIGIN=http://localhost:3100 node dist/server.js > /tmp/api.log 2>&1 &)
+          (cd apps/web && FORCE_HTTPS=false NEXT_PUBLIC_API_URL=http://localhost:4100 PORT=3100 npx next start > /tmp/web.log 2>&1 &)
+          npx --yes wait-on http://localhost:4100/health http://localhost:3100/
+      - run: node apps/web/e2e/signup-walkthrough.mjs
+        env:
+          WEB_URL: http://localhost:3100
+          MAIL_LOG: /tmp/api.log
 
   client-bundles:
     name: No secrets in client bundles

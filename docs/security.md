@@ -28,10 +28,29 @@ What is enforced today, and where. Items for later phases are listed at the end.
 
 ## Abuse
 
-- Baseline per-IP rate limit (300/min) on the API. Per-user and per-device limits backed by Redis arrive with auth in Phase 1.
+- Per-IP rate limits on every route, with stricter limits on auth endpoints (see Accounts). Per-device limits arrive with attestation in Phase 6.
 - 1 MB JSON body limit. Upload-specific limits come in Phase 2.
 - Uniform error bodies with no stack traces. Authorization and cookie headers are redacted from logs.
 
+## Accounts (Phase 1)
+
+| Control | Implementation |
+|---|---|
+| Password hashing | argon2id (m=19 MiB, t=2, p=1; the OWASP baseline) via `@node-rs/argon2`. Minimum 12 characters, maximum 256. |
+| Login enumeration | Same error and same timing for an unknown email and a wrong password (a dummy hash check). Sign-up with an existing email returns the normal response and emails the real owner instead. Reset requests always return 202. |
+| Access tokens | HS256 JWT, 10-minute TTL, with `iss`, `aud` and `typ` checked. Each request also checks that the user exists, isn't banned and that the session family is still active, so logout, ban, password change and deletion take effect **immediately**. |
+| Refresh tokens | 256-bit opaque tokens. Only their SHA-256 is stored. They **rotate** on every use. **Reuse detection:** replaying a rotated token revokes the whole session family and is audit-logged. |
+| Web session | `__Host-` cookies: `Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/`. Tokens are never readable by page JavaScript. |
+| CSRF | SameSite=Strict, **plus** an `Origin` allow-list check on every cookie-authenticated unsafe request and on web login and refresh. |
+| Mobile session | Tokens are stored only in the iOS Keychain / Android Keystore (`expo-secure-store`, `WHEN_UNLOCKED_THIS_DEVICE_ONLY`). |
+| Email and reset links | Single-use, hashed, short-lived (24 h verify, 30 min reset). Only the newest link works. A reset signs out every device. |
+| Rate limits | Global 300/min per IP, Redis-backed in production. Per IP: signup 10/h, login 10/15 min, reset 5/h, resend 5/h, delete and password change 5/15 min. |
+| 18+ | Date of birth is checked on the server and **never stored**; only `age_confirmed_at` is. Nothing is stored for under-age attempts. |
+| Production config | The API refuses to start in production without `DATABASE_URL`, `REDIS_URL`, `JWT_SIGNING_KEY` and `SMTP_URL`. |
+| Audit log | Account creation, email verification, login success and failure, refresh-token reuse, password reset and change, account deletion, ban and unban. No foreign key to users, so audit rows survive deletion, and they hold no email or username. |
+| Account deletion | Password re-authentication, then one transaction deletes the user row (all user tables cascade) and writes the audit event. Object storage under `users/<id>/` is purged, sessions die immediately, and a confirmation email is sent. The integration test scans **every** table and text column for leftover data. |
+| Bans | `pnpm --filter @plaaka/api user:ban -- --username X --reason "…"` (or `--unban`). Revokes all sessions and is audit-logged. |
+
 ## Later phases
 
-Auth (argon2id, rotating refresh tokens, CSRF on web), audit logs, least-privilege DB roles and encryption at rest (Phase 1). EXIF stripping (Phase 2). Attestation (App Attest / Play Integrity), certificate pinning, honeypots and canary records, and scraping detection (Phase 6).
+Least-privilege DB roles and encryption at rest are deployment configuration (see PROGRESS.md, open items). EXIF stripping (Phase 2). Attestation (App Attest / Play Integrity), certificate pinning, honeypots and canary records, and scraping detection (Phase 6).

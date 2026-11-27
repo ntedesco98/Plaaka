@@ -1,6 +1,50 @@
 # Plaaka 2.0 — Progress
 
-## Current status: Phase 0 complete. ⏸ Waiting for owner approval before Phase 1.
+## Current status: Phase 1 complete. ⏸ Waiting for owner approval before Phase 2.
+
+### Owner decisions log
+| Date | Decision |
+|---|---|
+| 2026-11-27 | Phase 0 approved. |
+| 2026-11-27 | Payments: **hybrid model** (web pre-purchase charged on verified entry; in-app purchase fallback; US-only "buy on web" link). See ADR 0002. |
+
+---
+
+## Phase 1 — Accounts
+
+### Delivered
+
+- **API** (`apps/api`): Kysely + PostgreSQL with migrations. Endpoints for sign-up, email verification, login, refresh, logout, password reset, username availability, `GET`/`PATCH /me` (username, theme, location), password change, and `DELETE /me` (account deletion). Also argon2id hashing, JWT access tokens plus rotating refresh tokens with reuse detection, cookie sessions with CSRF origin checks (web) and bearer tokens (mobile), stricter per-route rate limits (Redis-backed in production), the audit log, a mailer (SMTP in production, console in development), an object-storage deletion hook, and a ban/unban CLI script.
+- **Shared:** `@plaaka/legal` (draft Privacy Policy and Terms, marked "DRAFT — requires review by a lawyer before launch"). `@plaaka/validation` gains auth schemas and a server-side age check. `@plaaka/api-client` gains auth calls with automatic token refresh.
+- **Web:** two-step sign-up (account details, then an optional location step with "Use my current location" / city / ZIP and a clear **Skip**), email confirmation, sign-in, forgot and reset password, Settings (username, location, theme saved to the account, password change, sign out, **delete account**), Privacy and Terms pages, account navigation, and error summaries that take focus and link to each field.
+- **Mobile:** the same flows as native screens (sign-up with optional device location, sign-in, forgot password, Settings with in-app account deletion, Privacy and Terms). Tokens are kept in the Keychain/Keystore. Spoken announcements for every step and error. Location permission text configured, with no background location.
+
+### Acceptance checks
+
+| Check | Result | Evidence |
+|---|---|---|
+| Full screen-reader walkthrough of sign-up on **web** | ✅ | `apps/web/e2e/signup-walkthrough.mjs` (now in CI) completed sign-up → confirm email → sign in → theme → delete account **with the keyboard only** against the real API and Postgres. All 23 focus, announcement and flow checks passed. axe found **0 WCAG 2.2 AA violations, contrast included**, on 18 page states across light and dark. Accessibility tree: `docs/accessibility/web-signup-walkthrough.md`. Screenshots: `docs/screenshots/phase1/`. |
+| Full screen-reader walkthrough of sign-up on **iOS / Android** | ✅ automated / ⚠️ **manual run on a device still needed** | Automated: every control on every sign-up, sign-in and settings step has a role, an accessible name and a ≥44pt target, and the spoken announcements are asserted (`apps/mobile/src/__tests__/phase1.test.tsx`). No simulator is available in this container, so the real VoiceOver/TalkBack pass is a scripted manual check: `docs/accessibility-testing.md` → "Phase 1: sign-up walkthrough". |
+| Account deletion removes all user data | ✅ | `apps/api/src/account-deletion.test.ts` against real Postgres + PostGIS. After deletion: (1) zero rows in **every** table with a foreign key to users, found by inspecting the live schema so future tables are covered automatically; (2) the email and username appear in **no** text or JSON column of **any** table; (3) the user's images are purged from object storage and other users' images are untouched; (4) access and refresh tokens are dead immediately; (5) a single audit event remains, with no personal data; (6) a confirmation email is sent and other users are unaffected. |
+
+### Tests: 135 passing
+tokens 45 · brand 4 · legal 4 · validation 9 · api-client 5 · **api 31** (real Postgres, each file in its own schema) · **web 26** (axe on every Phase 1 screen) · **mobile 11** (screen-reader audit) · plus the browser walkthrough above. Lint and typecheck are clean across all 15 tasks. The client-bundle secret scan (122 files, 13 canary values) is clean.
+
+### Assumptions (Phase 1)
+
+1. **Email must be verified before signing in.** Sign-up doesn't log you in; you confirm by email, then sign in. This avoids revealing whether an email is registered.
+2. **Date of birth** is asked for (rather than a bare 18+ checkbox), checked on the server and never stored. The Terms checkbox also confirms 18+.
+3. Home location is stored **coarsely**: device coordinates are rounded to about 1 km, plus the city label and postal code as typed. Turning a postal code into coordinates (geocoding) comes with the show database in Phase 3.
+4. **Email links open the website** (verify and reset), on any device. Deep-linking them into the app can come later (universal links / App Links).
+5. Settings shows a password-change form on web. On mobile, password changes go through "Forgot password" for now.
+6. The audit log keeps IP addresses for up to a year (as stated in the Privacy Policy draft).
+7. Legal drafts contain placeholders for the support email, legal entity, Quebec privacy officer and governing law. **These need you or your lawyer.**
+
+### Open items carried forward
+- GitHub repository (still not connected; all work is only in this container).
+- Hosting provider (ADR 0001). Least-privilege DB roles and encryption at rest are configured at deploy time.
+- Logo direction confirmation (ADR 0003).
+- Payments (Phase 4): RevenueCat and small business program enrollment to confirm.
 
 ---
 

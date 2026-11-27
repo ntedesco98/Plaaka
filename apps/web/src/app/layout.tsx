@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import Link from 'next/link';
 import { cookies, headers } from 'next/headers';
 import { buildCssVariables } from '@plaaka/tokens';
 import { SiteHeader } from '@/components/SiteHeader';
@@ -41,8 +42,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           {children}
         </main>
         <footer className="site-footer">
+          <nav aria-label="Legal">
+            <Link href="/privacy">Privacy Policy</Link>
+            <Link href="/terms">Terms of Service</Link>
+          </nav>
           <p>© Plaaka · USA &amp; Canada</p>
         </footer>
+        <div id="sr-announcer" className="visually-hidden" aria-live="polite" aria-atomic="true" />
       </body>
     </html>
   );

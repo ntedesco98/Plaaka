@@ -34,6 +34,18 @@ const config: ExpoConfig = {
   },
   plugins: [
     'expo-router',
+    'expo-secure-store',
+    [
+      'expo-location',
+      {
+        // Phase 1 asks only for "while using" location, for the optional home-area suggestion.
+        // Check-in (Phase 4) uses the same foreground permission; there is no background location.
+        locationWhenInUsePermission:
+          'Plaaka uses your location to suggest nearby card shows and, at a show, to verify you are inside the venue. Other users never see your location.',
+        isIosBackgroundLocationEnabled: false,
+        isAndroidBackgroundLocationEnabled: false,
+      },
+    ],
     [
       'expo-splash-screen',
       {

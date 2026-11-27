@@ -11,11 +11,12 @@ export const staticSecurityHeaders: Array<{ key: string; value: string }> = [
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
   { key: 'Cross-Origin-Resource-Policy', value: 'same-site' },
-  // Location and camera are mobile-app only; the web never asks for them.
-  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(self "https://js.stripe.com")' },
+  // Camera and mic are mobile-only. Web geolocation is used only for the optional
+  // "Use my current location" convenience at sign-up, never for check-in.
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(self), payment=(self "https://js.stripe.com")' },
 ];
 
-export function buildCsp(nonce: string, opts: { dev: boolean; apiOrigin: string }): string {
+export function buildCsp(nonce: string, opts: { dev: boolean; apiOrigin: string; upgradeInsecure?: boolean }): string {
   const directives: Record<string, string[]> = {
     'default-src': ["'self'"],
     'script-src': ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...(opts.dev ? ["'unsafe-eval'"] : [])],
@@ -28,8 +29,9 @@ export function buildCsp(nonce: string, opts: { dev: boolean; apiOrigin: string 
     'base-uri': ["'self'"],
     'form-action': ["'self'"],
     'frame-ancestors': ["'none'"],
-    'upgrade-insecure-requests': [],
   };
+  // Always on in production; only off for local http development against a local API.
+  if (opts.upgradeInsecure ?? true) directives['upgrade-insecure-requests'] = [];
   return Object.entries(directives)
     .map(([k, v]) => (v.length ? `${k} ${v.join(' ')}` : k))
     .join('; ');

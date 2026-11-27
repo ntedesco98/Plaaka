@@ -16,6 +16,17 @@ const envSchema = z.object({
   TRUST_PROXY: bool.default(false),
   HSTS_MAX_AGE_SECONDS: z.coerce.number().int().min(31536000).default(63072000),
   DATABASE_URL: z.string().url().optional(),
+  /** Public web origin, used for links in emails (verify, reset). */
+  PUBLIC_WEB_ORIGIN: z.string().url().default('https://localhost:3000'),
+  /** ≥32 random bytes, base64. Required in production; a random per-process key is used in dev/test. */
+  JWT_SIGNING_KEY: z.string().min(43).optional(),
+  ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(600),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+  EMAIL_TOKEN_TTL_HOURS: z.coerce.number().int().min(1).max(72).default(24),
+  RESET_TOKEN_TTL_MINUTES: z.coerce.number().int().min(10).max(120).default(30),
+  SMTP_URL: z.string().optional(),
+  MAIL_FROM: z.string().default('Plaaka <no-reply@plaaka.com>'),
+  SUPPORT_INBOX_EMAIL: z.string().email().optional(),
   REDIS_URL: z.string().url().optional(),
   BUSINESS_CONFIG_PATH: z.string().default(new URL('../../../config/business.json', import.meta.url).pathname),
 });
@@ -44,7 +55,12 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (!parsed.success) {
     throw new Error(`Invalid environment:\n${z.prettifyError(parsed.error)}`);
   }
-  return { ...parsed.data, FORCE_HTTPS: parsed.data.FORCE_HTTPS ?? parsed.data.NODE_ENV === 'production' };
+  const env = { ...parsed.data, FORCE_HTTPS: parsed.data.FORCE_HTTPS ?? parsed.data.NODE_ENV === 'production' };
+  if (env.NODE_ENV === 'production') {
+    const missing = (['DATABASE_URL', 'REDIS_URL', 'JWT_SIGNING_KEY', 'SMTP_URL'] as const).filter((k) => !env[k]);
+    if (missing.length) throw new Error(`Invalid environment:\nMissing in production: ${missing.join(', ')}`);
+  }
+  return env;
 }
 
 export function loadBusinessConfig(path: string): BusinessConfig {

@@ -2,6 +2,7 @@
 
 import { useId, useState } from 'react';
 import type { ThemePreference } from '@plaaka/types';
+import { api } from '@/lib/api';
 import { applyTheme } from '@/lib/theme';
 
 const OPTIONS: Array<{ value: ThemePreference; label: string }> = [
@@ -26,6 +27,8 @@ export function ThemeSwitcher({ initial }: { initial: ThemePreference }) {
             onChange={() => {
               setPref(o.value);
               applyTheme(o.value);
+              // Saved to the account when signed in (§13); ignored when signed out.
+              api.updateMe({ theme: o.value }).catch(() => undefined);
             }}
           />
           <span>{o.label}</span>

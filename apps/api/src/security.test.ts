@@ -4,11 +4,19 @@ import { buildApp } from './app.js';
 import { loadBusinessConfig, loadEnv } from './config.js';
 
 const business = loadBusinessConfig(loadEnv({}).BUSINESS_CONFIG_PATH);
+/** The minimum a production config must provide (values are placeholders). */
+const PROD = {
+  NODE_ENV: 'production',
+  DATABASE_URL: 'postgres://u:p@db.internal:5432/plaaka',
+  REDIS_URL: 'redis://cache.internal:6379',
+  JWT_SIGNING_KEY: Buffer.alloc(32, 7).toString('base64'),
+  SMTP_URL: 'smtp://mail.internal:587',
+};
 
 describe('HTTPS enforcement (production)', () => {
   let app: FastifyInstance;
   beforeAll(async () => {
-    app = await buildApp({ env: loadEnv({ NODE_ENV: 'production', TRUST_PROXY: 'true' }), business });
+    app = await buildApp({ env: loadEnv({ ...PROD, TRUST_PROXY: 'true' }), business });
   });
   afterAll(() => app.close());
 
@@ -45,7 +53,7 @@ describe('HTTPS enforcement (production)', () => {
   });
 
   it('ignores spoofed X-Forwarded-Proto when the proxy is not trusted', async () => {
-    const untrusted = await buildApp({ env: loadEnv({ NODE_ENV: 'production' }), business });
+    const untrusted = await buildApp({ env: loadEnv(PROD), business });
     const res = await untrusted.inject({ method: 'GET', url: '/health', headers: { 'x-forwarded-proto': 'https', host: 'a.b' } });
     expect(res.statusCode).toBe(308);
     await untrusted.close();
@@ -64,8 +72,11 @@ describe('errors', () => {
 
 describe('config', () => {
   it('forces HTTPS by default in production only', () => {
-    expect(loadEnv({ NODE_ENV: 'production' }).FORCE_HTTPS).toBe(true);
+    expect(loadEnv(PROD).FORCE_HTTPS).toBe(true);
     expect(loadEnv({ NODE_ENV: 'development' }).FORCE_HTTPS).toBe(false);
+  });
+  it('refuses to start in production without database, redis, signing key and mail', () => {
+    expect(() => loadEnv({ NODE_ENV: 'production' })).toThrow(/DATABASE_URL, REDIS_URL, JWT_SIGNING_KEY, SMTP_URL/);
   });
   it('rejects an HSTS max-age under one year (preload list minimum)', () => {
     expect(() => loadEnv({ HSTS_MAX_AGE_SECONDS: '3600' })).toThrow(/Invalid environment/);

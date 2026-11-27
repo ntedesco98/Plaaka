@@ -16,6 +16,7 @@ packages/
   brand/      Logo geometry, SVG export, icon generation
   validation/ Shared zod schemas
   types/      Shared TypeScript types
+  legal/      Privacy Policy and Terms drafts (rendered on web and mobile)
   api-client/ Typed HTTPS-only API client
 config/business.json   Prices, radii, thresholds (never hard-coded)
 docs/                  ADRs, security, accessibility testing
@@ -39,8 +40,14 @@ docker compose up -d
 ```
 
 ```bash
-pnpm build && pnpm dev
+pnpm build && pnpm --filter @plaaka/api db:migrate
 ```
+
+```bash
+pnpm dev
+```
+
+In development, emails (verification and reset links) are printed to the API's console.
 
 Mobile (needs Xcode or Android Studio for a development build):
 
@@ -60,6 +67,12 @@ pnpm lint && pnpm typecheck && pnpm test
 
 ```bash
 node scripts/check-client-bundles.mjs
+```
+
+Ban or unban a user:
+
+```bash
+pnpm --filter @plaaka/api user:ban -- --username someone --reason "Spoofed location"
 ```
 
 Regenerate app icons and favicons after changing the logo:

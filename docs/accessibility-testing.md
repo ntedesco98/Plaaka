@@ -42,8 +42,26 @@ Same steps as iOS. Radios read as "Selected/Not selected, System, radio button".
 4. Zoom to 400% at 1280px wide: no horizontal scrolling, and the content reflows.
 5. Headings list (NVDA+F7): one h1, then h2s in order.
 
-### Phase-specific additions
-- Phase 1: full sign-up walkthrough, including the 18+ gate, the optional location prompt with Skip, and error messages read on submit.
+### Phase 1: sign-up walkthrough
+
+**Web (automated in CI):** `apps/web/e2e/signup-walkthrough.mjs` drives sign-up → email confirmation → sign-in → theme → account deletion **with the keyboard only**, against the real API. It asserts focus placement and live-region announcements at each step, runs axe-core in real Chromium (so colour contrast is included) on every page in light and dark mode, and writes the screen-reader tree to `docs/accessibility/web-signup-walkthrough.md`.
+
+**Mobile (automated):** `apps/mobile/src/__tests__/phase1.test.tsx` audits every control on every sign-up, sign-in and settings step (role, accessible name, 44pt target), and checks the spoken announcements.
+
+**Mobile (manual, VoiceOver and TalkBack). Run on a real device before Phase 1 sign-off:**
+1. Home → "Create your free account, button". Double-tap.
+2. Swipe through step 1. Expected reading order: "Step 1 of 2", "Create your Plaaka account, heading", "Email, text field", "Username, text field" plus its hint, "Password, secure text field" plus its hint, "Show password, button", "Date of birth", "Birth month / Birth day / Birth year, text field", the "I’m 18 or older … checkbox, not checked", the two "Read the …" buttons, then "Continue, button".
+3. Double-tap Continue with everything empty. You hear "There’s a problem. …" listing each error. Each invalid field now reads "Email, error: Enter a valid email address…".
+4. Enter a birth year that makes you 17. You hear "You must be 18 or older to use Plaaka", and no account is created.
+5. Fill in valid details and continue. Focus moves to "Where do you usually go to card shows?, heading" and you hear "Step 2 of 2: add your location, optional".
+6. "Use my current location" triggers the system permission prompt. Allow it, and you hear "Location added. We only keep an approximate area." Deny it, and you hear the alternative.
+7. "Skip for now". Focus moves to "Check your email, heading" and you hear "Account created…".
+8. Open the email link (on the web), then sign in on the phone: you hear "Signed in as …".
+9. Settings → Appearance: the radios read "System, radio button, selected, 1 of 3". Choosing Dark announces "Dark theme saved", and the choice is still there after signing out and back in.
+10. Settings → Delete account → "Delete my account…" announces "Confirm account deletion. Enter your password." Confirming announces "Your account has been deleted".
+11. Repeat at the largest Dynamic Type / 200% font size. Nothing is clipped, and the birth-date fields wrap.
+
+### Later phases
 - Phase 2: spoken camera guidance ("card detected", "move closer", "hold still", "front captured, now flip the card").
 - Phase 3: calendar operated entirely by screen reader, plus the list-view alternative.
 - Phase 4/5: announcements "You're checked in to [Show]", "You've left the show zone — messaging is paused", payment results, and search result counts.

@@ -1,17 +1,35 @@
+import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { Redis } from 'ioredis';
+import { ZodError } from 'zod';
 import type { ApiErrorBody } from '@plaaka/types';
 import type { BusinessConfig, Env } from './config.js';
+import type { Db } from './db/index.js';
+import { HttpError } from './lib/errors.js';
+import type { AccountContext } from './modules/auth/context.js';
+import { authRoutes } from './modules/auth/routes.js';
+import { SessionService } from './modules/auth/sessions.js';
+import { TokenService } from './modules/auth/tokens.js';
+import { ConsoleMailer, type Mailer } from './modules/mail/mailer.js';
+import { meRoutes } from './modules/me/routes.js';
+import { MemoryObjectStorage, type ObjectStorage } from './modules/storage/object-storage.js';
+import { makeRequireAuth } from './plugins/auth.js';
 import { securityPlugin } from './plugins/security.js';
 import { healthRoutes } from './routes/health.js';
 
 export interface AppDeps {
   env: Env;
   business: BusinessConfig;
+  /** Without a database only health/security routes are served (used by Phase 0 tests). */
+  db?: Db;
+  mailer?: Mailer;
+  storage?: ObjectStorage;
+  redis?: Redis;
 }
 
-export async function buildApp({ env, business }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp({ env, business, db, mailer, storage, redis }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     trustProxy: env.TRUST_PROXY,
     bodyLimit: 1_048_576,
@@ -21,21 +39,45 @@ export async function buildApp({ env, business }: AppDeps): Promise<FastifyInsta
   app.decorate('business', business);
 
   await securityPlugin(app, env);
-  await app.register(cors, {
-    origin: env.CORS_ORIGINS.split(',').map((s) => s.trim()),
-    credentials: true,
+  const origins = env.CORS_ORIGINS.split(',').map((s) => s.trim());
+  await app.register(cors, { origin: origins, credentials: true, methods: ['GET', 'POST', 'PATCH', 'DELETE'] });
+  await app.register(cookie);
+  // Per-IP limits on every route, with stricter per-route limits on auth endpoints.
+  // Redis-backed in production so limits hold across API instances.
+  await app.register(rateLimit, {
+    max: 300,
+    timeWindow: '1 minute',
+    ...(redis ? { redis, nameSpace: 'plaaka-rl:' } : {}),
+    errorResponseBuilder: (_req, ctx) => ({
+      statusCode: 429,
+      code: 'rate_limited',
+      message: `Too many requests. Try again in ${Math.ceil(ctx.ttl / 1000)} seconds.`,
+    }),
   });
-  // Baseline per-IP limit. Per-user and per-device limits (Redis-backed) arrive with auth in Phase 1.
-  await app.register(rateLimit, { max: 300, timeWindow: '1 minute' });
 
-  app.setErrorHandler((err: { statusCode?: number; code?: string; message: string }, req, reply) => {
-    const status = err.statusCode ?? 500;
+  app.setErrorHandler((err: Error & { statusCode?: number; code?: string }, req, reply) => {
+    let status = err.statusCode ?? 500;
+    let code = err.code ?? 'bad_request';
+    let message = err.message;
+    let fields: Record<string, string> | undefined;
+    if (err instanceof ZodError) {
+      status = 400;
+      code = 'invalid_input';
+      message = 'Please check the highlighted fields';
+      fields = Object.fromEntries(err.issues.map((i) => [i.path.join('.') || '_', i.message]));
+    } else if (err instanceof HttpError) {
+      status = err.statusCode;
+      code = err.code;
+    } else if (status === 429) {
+      code = 'rate_limited';
+    }
     if (status >= 500) req.log.error(err);
-    const body: ApiErrorBody = {
+    const body: ApiErrorBody & { error: { fields?: Record<string, string> } } = {
       error: {
-        code: status >= 500 ? 'internal' : (err.code ?? 'bad_request'),
-        message: status >= 500 ? 'Something went wrong' : err.message,
+        code: status >= 500 ? 'internal' : code,
+        message: status >= 500 ? 'Something went wrong' : message,
         requestId: req.id,
+        ...(fields ? { fields } : {}),
       },
     };
     return reply.code(status).send(body);
@@ -45,6 +87,22 @@ export async function buildApp({ env, business }: AppDeps): Promise<FastifyInsta
   );
 
   await healthRoutes(app, env.APP_VERSION);
+
+  if (db) {
+    const tokens = new TokenService(env.JWT_SIGNING_KEY, env.ACCESS_TOKEN_TTL_SECONDS);
+    const sessions = new SessionService(db, tokens, env.REFRESH_TOKEN_TTL_DAYS);
+    const ctx: AccountContext = {
+      env,
+      db,
+      tokens,
+      sessions,
+      mailer: mailer ?? new ConsoleMailer(),
+      storage: storage ?? new MemoryObjectStorage(),
+      requireAuth: makeRequireAuth({ db, tokens, sessions, allowedOrigins: origins }),
+    };
+    await authRoutes(app, ctx);
+    await meRoutes(app, ctx);
+  }
   return app;
 }
 

@@ -1,15 +1,35 @@
 import type { ApiErrorBody, HealthResponse } from '@plaaka/types';
-import { apiErrorBody, healthResponse, type z } from '@plaaka/validation';
+import {
+  acceptedResponse,
+  apiErrorBody,
+  availabilityResponse,
+  healthResponse,
+  meResponse,
+  sessionResponse,
+  type LoginRequest,
+  type MeResponse,
+  type SessionResponse,
+  type SignupRequest,
+  type UpdateMeRequest,
+  z,
+} from '@plaaka/validation';
 
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
     message: string,
+    /** Field-level messages keyed by field path, for invalid_input errors. */
+    readonly fields: Record<string, string> = {},
   ) {
     super(message);
     this.name = 'ApiError';
   }
+}
+
+export interface TokenStore {
+  get(): Promise<{ accessToken: string; refreshToken: string } | null>;
+  set(tokens: { accessToken: string; refreshToken: string } | null): Promise<void>;
 }
 
 export interface ApiClientOptions {
@@ -17,14 +37,23 @@ export interface ApiClientOptions {
   /** Allow http:// only for local development against localhost. */
   allowInsecureLocalhost?: boolean;
   fetch?: typeof fetch;
-  /** Returns the current access token, if signed in. */
-  getAccessToken?: () => string | undefined | Promise<string | undefined>;
+  /**
+   * 'cookie' (web): the API keeps the session in HttpOnly cookies the page can't read.
+   * 'bearer' (mobile): tokens are kept in the platform keychain through `tokenStore`.
+   */
+  auth: { mode: 'cookie' } | { mode: 'bearer'; tokenStore: TokenStore };
   /** Extra headers, e.g. platform attestation tokens (Phase 6). */
   headers?: () => Record<string, string> | Promise<Record<string, string>>;
+  /** Called when the session can't be refreshed, so the app can show the sign-in screen. */
+  onSessionExpired?: () => void;
 }
 
+const errorWithFields = apiErrorBody.extend({
+  error: apiErrorBody.shape.error.extend({ fields: z.record(z.string(), z.string()).optional() }),
+});
+
 /**
- * Thin typed client. It holds no secrets and no business logic — every
+ * Thin typed client. It holds no secrets and no business logic: every
  * decision (matching, merging, geofence, pricing) lives on the server.
  */
 export function createApiClient(opts: ApiClientOptions) {
@@ -33,30 +62,115 @@ export function createApiClient(opts: ApiClientOptions) {
   if (url.protocol !== 'https:' && !(opts.allowInsecureLocalhost && isLocal)) {
     throw new Error('Plaaka API must be reached over HTTPS');
   }
-  const doFetch = opts.fetch ?? fetch;
+  const doFetch = opts.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+  const client = opts.auth.mode === 'cookie' ? 'web' : 'mobile';
+  let refreshing: Promise<boolean> | null = null;
 
-  async function request<S extends z.ZodType>(method: string, path: string, schema: S, body?: unknown): Promise<z.infer<S>> {
+  async function raw(method: string, path: string, body?: unknown, withAuth = true): Promise<Response> {
     const headers: Record<string, string> = { accept: 'application/json', ...(await opts.headers?.()) };
-    const token = await opts.getAccessToken?.();
-    if (token) headers.authorization = `Bearer ${token}`;
+    if (withAuth && opts.auth.mode === 'bearer') {
+      const t = await opts.auth.tokenStore.get();
+      if (t) headers.authorization = `Bearer ${t.accessToken}`;
+    }
     if (body !== undefined) headers['content-type'] = 'application/json';
-    const res = await doFetch(new URL(path, url), {
+    return doFetch(new URL(path, url), {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
-      credentials: 'include',
+      credentials: opts.auth.mode === 'cookie' ? 'include' : 'omit',
     });
-    const json: unknown = await res.json().catch(() => undefined);
-    if (!res.ok) {
-      const parsed = apiErrorBody.safeParse(json);
-      const err: ApiErrorBody['error'] = parsed.success ? parsed.data.error : { code: 'unknown', message: 'Request failed' };
-      throw new ApiError(res.status, err.code, err.message);
-    }
-    return schema.parse(json);
   }
 
+  async function refresh(): Promise<boolean> {
+    refreshing ??= (async () => {
+      try {
+        let body: unknown = {};
+        if (opts.auth.mode === 'bearer') {
+          const t = await opts.auth.tokenStore.get();
+          if (!t) return false;
+          body = { refreshToken: t.refreshToken };
+        }
+        const res = await raw('POST', '/auth/refresh', body, false);
+        if (!res.ok) {
+          if (opts.auth.mode === 'bearer') await opts.auth.tokenStore.set(null);
+          return false;
+        }
+        await storeSession(sessionResponse.parse(await res.json()));
+        return true;
+      } finally {
+        refreshing = null;
+      }
+    })();
+    return refreshing;
+  }
+
+  async function storeSession(s: SessionResponse) {
+    if (opts.auth.mode === 'bearer' && s.accessToken && s.refreshToken) {
+      await opts.auth.tokenStore.set({ accessToken: s.accessToken, refreshToken: s.refreshToken });
+    }
+  }
+
+  async function request<S extends z.ZodType>(
+    method: string,
+    path: string,
+    schema: S | null,
+    body?: unknown,
+    { auth = true, retry = true } = {},
+  ): Promise<z.infer<S>> {
+    let res = await raw(method, path, body, auth);
+    if (res.status === 401 && auth && retry) {
+      if (await refresh()) res = await raw(method, path, body, auth);
+      else opts.onSessionExpired?.();
+    }
+    if (res.status === 204) return undefined as z.infer<S>;
+    const json: unknown = await res.json().catch(() => undefined);
+    if (!res.ok) {
+      const parsed = errorWithFields.safeParse(json);
+      const err: ApiErrorBody['error'] & { fields?: Record<string, string> } = parsed.success
+        ? parsed.data.error
+        : { code: 'network', message: 'Something went wrong. Check your connection and try again.' };
+      throw new ApiError(res.status, err.code, err.message, err.fields ?? {});
+    }
+    return schema ? schema.parse(json) : (json as z.infer<S>);
+  }
+
+  const noAuth = { auth: false, retry: false };
+
   return {
-    health: (): Promise<HealthResponse> => request('GET', '/health', healthResponse),
+    health: (): Promise<HealthResponse> => request('GET', '/health', healthResponse, undefined, noAuth),
+
+    signup: (b: SignupRequest) => request('POST', '/auth/signup', acceptedResponse, b, noAuth),
+    usernameAvailable: (name: string) =>
+      request('GET', `/auth/username-available/${encodeURIComponent(name)}`, availabilityResponse, undefined, noAuth),
+    verifyEmail: (token: string) => request('POST', '/auth/verify-email', acceptedResponse, { token }, noAuth),
+    resendVerification: (email: string) => request('POST', '/auth/resend-verification', acceptedResponse, { email }, noAuth),
+    requestPasswordReset: (email: string) => request('POST', '/auth/password-reset/request', acceptedResponse, { email }, noAuth),
+    confirmPasswordReset: (token: string, password: string) =>
+      request('POST', '/auth/password-reset/confirm', acceptedResponse, { token, password }, noAuth),
+
+    async login(b: Omit<LoginRequest, 'client'>): Promise<MeResponse> {
+      const s = await request('POST', '/auth/login', sessionResponse, { ...b, client }, noAuth);
+      await storeSession(s);
+      return s.user;
+    },
+    async logout(): Promise<void> {
+      try {
+        await request('POST', '/auth/logout', null, undefined, { retry: false });
+      } finally {
+        if (opts.auth.mode === 'bearer') await opts.auth.tokenStore.set(null);
+      }
+    },
+
+    me: (): Promise<MeResponse> => request('GET', '/me', meResponse),
+    updateMe: (b: UpdateMeRequest): Promise<MeResponse> => request('PATCH', '/me', meResponse, b),
+    async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+      await request('POST', '/me/password', null, { currentPassword, newPassword });
+      if (opts.auth.mode === 'bearer') await opts.auth.tokenStore.set(null);
+    },
+    async deleteAccount(password: string): Promise<void> {
+      await request('DELETE', '/me', null, { password });
+      if (opts.auth.mode === 'bearer') await opts.auth.tokenStore.set(null);
+    },
   };
 }
 

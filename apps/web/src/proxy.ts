@@ -14,7 +14,7 @@ export function proxy(request: NextRequest) {
   }
 
   const nonce = btoa(crypto.randomUUID());
-  const csp = buildCsp(nonce, { dev: !isProd, apiOrigin });
+  const csp = buildCsp(nonce, { dev: !isProd, apiOrigin, upgradeInsecure: forceHttps });
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-nonce', nonce);
   requestHeaders.set('Content-Security-Policy', csp);

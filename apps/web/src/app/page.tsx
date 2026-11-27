@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { Logo } from '@/components/Logo';
 import { MobileOnlyNotice } from '@/components/MobileOnlyNotice';
 
@@ -12,6 +13,14 @@ export default function HomePage() {
           them — only at the show, only while it&apos;s on — and message the owner to meet up on the floor.
         </p>
       </section>
+      <p className="actions">
+        <Link href="/signup" className="button primary">
+          Create your free account
+        </Link>
+        <Link href="/login" className="button secondary">
+          Sign in
+        </Link>
+      </p>
       <section aria-labelledby="how-heading">
         <h2 id="how-heading">How it works</h2>
         <ol className="steps">
