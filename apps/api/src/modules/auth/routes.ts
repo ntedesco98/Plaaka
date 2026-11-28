@@ -8,6 +8,8 @@ import {
   resetPasswordRequest,
   signupRequest,
   tokenRequest,
+  webHandoffExchange,
+  webHandoffRequest,
   type SessionResponse,
 } from '@plaaka/validation';
 import { audit } from '../../lib/audit.js';
@@ -185,6 +187,42 @@ export async function authRoutes(app: FastifyInstance, ctx: AccountContext): Pro
     await sessions.revokeFamily(req.sessionFamily!);
     clearSessionCookies(reply);
     return reply.code(204).send();
+  });
+
+  // ---- App → web handoff ("Buy on plaaka.com", ADR 0002) ---------------------------------
+  // The app asks for a one-time code, opens the web page in an in-app browser sheet with the code
+  // in the URL fragment (never sent to servers or logs), and the page swaps it for a web session.
+  app.post('/auth/web-handoff', { preHandler: ctx.requireAuth, config: strict(20, 15) }, async (req) => {
+    // App sessions only (bearer token); a browser session has no reason to mint one.
+    if (!req.headers.authorization?.startsWith('Bearer ')) throw new HttpError(403, 'mobile_only', 'Only available in the Plaaka app');
+    const body = webHandoffRequest.parse(req.body);
+    const cfg = app.business.webCheckout;
+    if (!body.storefront || !cfg.storefronts.includes(body.storefront)) {
+      throw new HttpError(403, 'web_checkout_unavailable', 'Buying on plaaka.com isn’t available in your country’s app store yet.');
+    }
+    const { token, hash } = newOpaqueToken();
+    await db.insertInto('web_handoffs').values({ code_hash: hash, user_id: req.userId!, next_path: body.next, expires_at: new Date(Date.now() + cfg.handoffSeconds * 1000), used_at: null }).execute();
+    await audit(db, 'web_handoff_issued', { userId: req.userId!, ip: req.ip, meta: { next: body.next } });
+    return { url: `${env.PUBLIC_WEB_ORIGIN}/handoff#code=${encodeURIComponent(token)}`, expiresIn: cfg.handoffSeconds };
+  });
+
+  app.post('/auth/web-handoff/exchange', { config: strict(20, 15) }, async (req, reply) => {
+    assertSameOrigin(req, origins);
+    const { code } = webHandoffExchange.parse(req.body);
+    const row = await db
+      .updateTable('web_handoffs')
+      .set({ used_at: new Date() })
+      .where('code_hash', '=', hashToken(code))
+      .where('used_at', 'is', null)
+      .where('expires_at', '>', new Date())
+      .returning(['user_id', 'next_path'])
+      .executeTakeFirst();
+    if (!row) throw new HttpError(400, 'handoff_expired', 'This link has expired. Go back to the app and tap “Buy on plaaka.com” again.');
+    const user = await db.selectFrom('users').select(['banned_at', 'email_verified_at']).where('id', '=', row.user_id).executeTakeFirst();
+    if (!user || user.banned_at || !user.email_verified_at) throw new HttpError(403, 'handoff_refused', 'Sign in to continue');
+    await audit(db, 'login_succeeded', { userId: row.user_id, ip: req.ip, meta: { client: 'web', via: 'app_handoff' } });
+    const session = await sessionBody(await sessions.create(row.user_id, 'web'), 'web', reply);
+    return { ...session, next: row.next_path };
   });
 
   // ---- Password reset -----------------------------------------------------

@@ -6,6 +6,11 @@ import {
   cardListResponse,
   showDetail,
   registrationResponse,
+  checkoutOptionsResponse,
+  passCheckoutIntent,
+  passCheckoutResult,
+  webHandoffResponse,
+  type WebHandoffRequest,
   checkinResponse,
   presenceResponse,
   type RegistrationRequest,
@@ -205,6 +210,13 @@ export function createApiClient(opts: ApiClientOptions) {
       ),
     confirmPrepay: (showId: string, setupIntentId: string, consentVersion: string) =>
       request('POST', `/shows/${encodeURIComponent(showId)}/registration/prepay/confirm`, registrationResponse, { setupIntentId, consentVersion }),
+    /** App only: a one-time link that opens plaaka.com checkout already signed in. */
+    webHandoff: (b: WebHandoffRequest) => request('POST', '/auth/web-handoff', webHandoffResponse, b, { retry: false }),
+    /** Web only: swap the one-time code for a web session (cookies). */
+    exchangeWebHandoff: (code: string) => request('POST', '/auth/web-handoff/exchange', sessionResponse.extend({ next: z.string() }), { code }, { auth: false, retry: false }),
+    checkoutOptions: (showIds: string[] = []) => request('GET', `/passes/checkout${showIds.length ? `?shows=${showIds.map(encodeURIComponent).join(',')}` : ''}`, checkoutOptionsResponse),
+    startCheckout: (showIds: string[]) => request('POST', '/passes/checkout', passCheckoutIntent, { showIds }),
+    confirmCheckout: (b: { showIds: string[]; setupIntentId: string; consentVersion: string }) => request('POST', '/passes/checkout/confirm', passCheckoutResult, b),
     checkIn: (showId: string, fix: LocationFix) => request('POST', `/shows/${encodeURIComponent(showId)}/checkins`, checkinResponse, fix),
     presence: (showId: string, fix: LocationFix) => request('POST', `/shows/${encodeURIComponent(showId)}/presence`, presenceResponse, fix),
     redeemStorePurchase: (b: { platform: 'ios' | 'android'; entryToken: string; transactionId: string; receipt?: string }) =>

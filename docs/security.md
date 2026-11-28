@@ -75,6 +75,7 @@ What is enforced today, and where. Items for later phases are listed at the end.
 | Store unlock | A single-use entry token (stored hashed, 20 minutes) is issued only after a verified unpaid entry. It ties the purchase to (user, show). Receipt verification is server-side. The verifier is **not configured** in this build, so it refuses. |
 | Show end | A job sets `ended_at` and deletes outstanding entry tokens. Ended shows refuse registration and check-in. |
 | Account deletion | Saved cards are removed at Stripe by deleting the customer. Pass records are kept for accounting with `user_id` set to null. |
+| App → web handoff | The one-time code is 120 s, single use and hashed. It can be minted only by bearer (app) sessions, and only for the checkout path (regex allow-list, also re-checked by the web page). It travels in the URL fragment, which is not sent to servers, and is cleared from the address bar on load. The exchange requires an allowed Origin and yields a cookie-only web session. The browser sheet is ephemeral. The sign-in page's `next` parameter accepts same-site paths only. |
 | Attestation | `ATTESTATION_REQUIRED` hook in place; App Attest / Play Integrity verification lands in Phase 6. |
 
 ## Later phases

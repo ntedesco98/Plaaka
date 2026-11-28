@@ -3,6 +3,7 @@ import * as Location from 'expo-location';
 import { Platform } from 'react-native';
 import { api } from './api';
 import { announce } from './announce';
+import { currentStorefront } from './webCheckout';
 
 /** How often to re-verify while the app is open on a show screen (build prompt §8). */
 export const PRESENCE_INTERVAL_MS = 3 * 60_000;
@@ -22,6 +23,8 @@ export async function currentFix(): Promise<LocationFix | { error: string }> {
     fixAt: new Date(pos.timestamp).toISOString(),
     mocked: !!pos.mocked,
     platform: Platform.OS === 'ios' ? 'ios' : 'android',
+    // Decides which purchase options the server may offer (ADR 0002).
+    ...(currentStorefront() ? { storefront: currentStorefront()! } : {}),
   };
 }
 

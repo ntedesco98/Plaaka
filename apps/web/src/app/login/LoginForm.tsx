@@ -33,7 +33,7 @@ export function LoginForm() {
       const me = await api.login({ email, password });
       applyTheme(me.theme);
       announce(`Signed in as ${me.username}`);
-      router.push('/settings');
+      router.push(safeNext(new URLSearchParams(window.location.search).get('next')) ?? '/settings');
     } catch (err) {
       setUnverified(err instanceof ApiError && err.code === 'email_not_verified');
       setErrors(fromApi(err));
@@ -67,4 +67,9 @@ export function LoginForm() {
       </p>
     </form>
   );
+}
+
+/** Only same-site paths, so the sign-in page can't be used as an open redirect. */
+export function safeNext(next: string | null): string | null {
+  return next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\') ? next : null;
 }

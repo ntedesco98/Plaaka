@@ -42,5 +42,9 @@
     "US": "show_pass_us",
     "CA": "show_pass_ca"
   },
-  "prepayConsentVersion": "2026-11-28-v1"
+  "prepayConsentVersion": "2026-11-28-v1",
+  "webCheckout": {
+    "storefronts": ["US"],
+    "handoffSeconds": 120
+  }
 }

@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { locationFix, prepayConfirmRequest, registrationRequest, storePurchaseRequest, uuidV7 } from '@plaaka/validation';
+import { locationFix, passCheckoutConfirm, passCheckoutRequest, prepayConfirmRequest, registrationRequest, storePurchaseRequest, uuidV7 } from '@plaaka/validation';
 import { HttpError } from '../../lib/errors.js';
 import type { AccountContext } from '../auth/context.js';
 import type { AttendanceService } from './service.js';
@@ -31,6 +31,17 @@ export async function attendanceRoutes(app: FastifyInstance, ctx: AccountContext
   app.post<{ Params: { id: string } }>('/shows/:id/checkins', { ...auth, config: fixLimit }, async (req) => svc.checkIn(req.userId!, id(req.params.id), locationFix.parse(req.body), req.ip));
   app.post<{ Params: { id: string } }>('/shows/:id/presence', { ...auth, config: fixLimit }, async (req) => svc.presence(req.userId!, id(req.params.id), locationFix.parse(req.body), req.ip));
   app.get<{ Params: { id: string } }>('/shows/:id/access', auth, async (req) => svc.access(req.userId!, id(req.params.id)));
+
+  /** Web checkout: buy passes for one or more shows (charged per show, at first verified entry). */
+  app.get<{ Querystring: { shows?: string } }>('/passes/checkout', auth, async (req) => {
+    const extra = (req.query.shows ?? '').split(',').filter((s) => uuidV7.safeParse(s).success).slice(0, 10);
+    return svc.checkoutOptions(req.userId!, extra);
+  });
+  app.post('/passes/checkout', { ...auth, config: { rateLimit: { max: 20, timeWindow: '1 hour' } } }, async (req) => svc.startCheckout(req.userId!, passCheckoutRequest.parse(req.body).showIds));
+  app.post('/passes/checkout/confirm', auth, async (req) => {
+    const b = passCheckoutConfirm.parse(req.body);
+    return svc.confirmCheckout(req.userId!, b.showIds, b.setupIntentId, b.consentVersion, req.ip);
+  });
 
   app.post('/passes/store', { ...auth, config: { rateLimit: { max: 20, timeWindow: '1 hour' } } }, async (req) => svc.redeemStorePurchase(req.userId!, storePurchaseRequest.parse(req.body), req.ip));
 

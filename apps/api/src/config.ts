@@ -39,8 +39,6 @@ const envSchema = z.object({
   S3_SECRET_ACCESS_KEY: z.string().optional(),
   /** Card payments for the web pre-purchase path (ADR 0002). Unset = payments disabled (dev/test use a fake). */
   STRIPE_SECRET_KEY: z.string().optional(),
-  /** Public web URL where US-storefront app users can buy a pass (ADR 0002 step 3). */
-  WEB_PURCHASE_URL: z.string().url().optional(),
   /** Phase 6: require App Attest / Play Integrity on check-in. */
   ATTESTATION_REQUIRED: bool.default(false),
   /** Self-hosted Nominatim (the public instance is refused; ADR 0006). Unset = only sources with coordinates import. */
@@ -81,6 +79,8 @@ const businessSchema = z.object({
   }),
   storeProducts: z.object({ US: z.string(), CA: z.string() }),
   prepayConsentVersion: z.string(),
+  /** "Buy on plaaka.com" from the app (ADR 0002): store countries where it is offered, and handoff lifetime. */
+  webCheckout: z.object({ storefronts: z.array(z.enum(['US', 'CA'])), handoffSeconds: z.number().int().min(30).max(600) }),
   showImport: z.object({ dedupeRadiusMeters: z.number().positive(), nameSimilarity: z.number().min(0).max(1), logoSizePx: z.number().int().positive() }),
 });
 

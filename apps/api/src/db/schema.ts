@@ -246,7 +246,17 @@ export interface PostalCentroidsTable {
   point: Geo;
 }
 
+export interface WebHandoffsTable {
+  code_hash: Buffer;
+  user_id: string;
+  next_path: string;
+  created_at: Generated<Date>;
+  expires_at: Date;
+  used_at: Date | null;
+}
+
 export interface Database {
+  web_handoffs: WebHandoffsTable;
   shows: ShowsTable;
   show_days: ShowDaysTable;
   show_sources: ShowSourcesTable;

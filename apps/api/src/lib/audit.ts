@@ -19,7 +19,8 @@ export type AuditEvent =
   | 'prepay_saved'
   | 'payment_succeeded'
   | 'payment_failed'
-  | 'duplicate_purchase_refund_needed';
+  | 'duplicate_purchase_refund_needed'
+  | 'web_handoff_issued';
 
 export async function audit(
   db: Db,

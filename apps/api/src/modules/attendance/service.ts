@@ -1,6 +1,6 @@
 import { sql } from 'kysely';
 import type { Redis } from 'ioredis';
-import type { CheckinResponse, LocationFix, PresenceResponse, RegistrationRequest, RegistrationResponse } from '@plaaka/validation';
+import type { CheckoutOptionsResponse, CheckinResponse, LocationFix, PresenceResponse, RegistrationRequest, RegistrationResponse } from '@plaaka/validation';
 import type { BusinessConfig, Env } from '../../config.js';
 import type { Db } from '../../db/index.js';
 import { audit } from '../../lib/audit.js';
@@ -44,7 +44,7 @@ export class MemoryLastFixStore implements LastFixStore {
 
 export interface AttendanceDeps {
   db: Db;
-  env: Pick<Env, 'WEB_PURCHASE_URL' | 'ATTESTATION_REQUIRED' | 'NODE_ENV'>;
+  env: Pick<Env, 'PUBLIC_WEB_ORIGIN' | 'ATTESTATION_REQUIRED' | 'NODE_ENV'>;
   business: BusinessConfig;
   cards: CardPaymentProvider | null;
   store: StoreVerifier;
@@ -164,6 +164,7 @@ export class AttendanceService {
       pass: pass ? { status: pass.status, source: pass.source, amountMinor: pass.amount_minor, currency: pass.currency, failureCode: pass.failure_code } : null,
       today: today && pass?.status === 'paid' ? { accessUntil: today.access_until.toISOString(), lastInZoneAt: today.last_in_zone_at.toISOString() } : null,
       showEnded: await this.isEnded(show),
+      webCheckoutStorefronts: this.d.business.webCheckout.storefronts,
     };
   }
 
@@ -171,36 +172,114 @@ export class AttendanceService {
   // Web pre-purchase (ADR 0002): save a card now, charge it once on first verified entry
   // ------------------------------------------------------------------------------------------
 
-  async startPrepay(userId: string, showId: string): Promise<{ setupIntentId: string; clientSecret: string; consentVersion: string; price: { amountMinor: number; currency: 'USD' | 'CAD' } }> {
-    if (!this.d.cards) throw new HttpError(503, 'payments_unavailable', 'Card payments aren’t available yet.');
-    const reg = await this.registration(userId, showId);
-    if (!reg) throw new HttpError(404, 'not_registered', 'Register for this show first.');
-    const show = await this.showOrThrow(showId);
-    const user = await this.d.db.selectFrom('users').select(['email', 'stripe_customer_id']).where('id', '=', userId).executeTakeFirstOrThrow();
-    const customer = await this.d.cards.ensureCustomer({ id: userId, email: user.email, existingCustomerId: user.stripe_customer_id });
-    if (customer !== user.stripe_customer_id) await this.d.db.updateTable('users').set({ stripe_customer_id: customer }).where('id', '=', userId).execute();
-    const si = await this.d.cards.createSetupIntent(customer, { plaaka_user_id: userId, plaaka_show_id: showId });
-    return { setupIntentId: si.id, clientSecret: si.clientSecret, consentVersion: this.d.business.prepayConsentVersion, price: this.d.business.showPassPrice[show.country] };
+  webCheckoutAllowed(storefront: 'US' | 'CA' | null): boolean {
+    return !!storefront && this.d.business.webCheckout.storefronts.includes(storefront);
+  }
+
+  checkoutUrl(showIds: string[]): string {
+    return `${this.d.env.PUBLIC_WEB_ORIGIN}/passes/checkout?shows=${showIds.join(',')}`;
+  }
+
+  /** Single-show prepay (show page on the web). Same rules as checkout. */
+  async startPrepay(userId: string, showId: string) {
+    if (!(await this.registration(userId, showId))) throw new HttpError(404, 'not_registered', 'Register for this show first.');
+    const r = await this.startCheckout(userId, [showId]);
+    return { ...r, price: r.shows[0]!.price };
   }
 
   async confirmPrepay(userId: string, showId: string, setupIntentId: string, consentVersion: string, ip: string | null): Promise<RegistrationResponse> {
+    await this.confirmCheckout(userId, [showId], setupIntentId, consentVersion, ip);
+    return this.view(userId, showId);
+  }
+
+  /** Upcoming shows the user can still buy a pass for: registered ones, plus any they asked for. */
+  async checkoutOptions(userId: string, extraShowIds: string[]): Promise<CheckoutOptionsResponse> {
+    const today = this.d.now().toISOString().slice(0, 10);
+    const rows = await this.d.db
+      .selectFrom('shows')
+      .leftJoin('show_registrations as r', (j) => j.onRef('r.show_id', '=', 'shows.id').on('r.user_id', '=', userId))
+      .leftJoin('show_passes as p', (j) => j.onRef('p.show_id', '=', 'shows.id').on('p.user_id', '=', userId))
+      .select(['shows.id', 'shows.name', 'shows.first_day', 'shows.last_day', 'shows.city', 'shows.region', 'shows.country', 'r.id as reg_id', 'r.prepay_payment_method', 'p.status as pass_status'])
+      .where('shows.hidden', '=', false)
+      .where('shows.is_canary', '=', false)
+      .where('shows.ended_at', 'is', null)
+      .where('shows.status', '=', 'scheduled')
+      .where('shows.last_day', '>=', today)
+      .where((eb) => eb.or([eb('r.id', 'is not', null), ...(extraShowIds.length ? [eb('shows.id', 'in', extraShowIds)] : [])]))
+      .orderBy('shows.first_day')
+      .limit(50)
+      .execute();
+    return {
+      consentVersion: this.d.business.prepayConsentVersion,
+      shows: rows
+        .filter((r) => r.pass_status !== 'paid')
+        .map((r) => ({
+          showId: r.id,
+          name: r.name,
+          firstDay: r.first_day,
+          lastDay: r.last_day,
+          city: r.city,
+          region: r.region,
+          price: this.d.business.showPassPrice[r.country],
+          registered: !!r.reg_id,
+          prepaid: !!r.prepay_payment_method,
+        })),
+    };
+  }
+
+  /**
+   * Web checkout for one or more shows: one SetupIntent saves a card that is charged once per
+   * show, on that show's first verified entry (build prompt §8). Nothing is charged now.
+   */
+  async startCheckout(userId: string, showIds: string[]) {
+    if (!this.d.cards) throw new HttpError(503, 'payments_unavailable', 'Card payments aren’t available yet.');
+    const ids = [...new Set(showIds)].sort();
+    const shows = await Promise.all(ids.map((id) => this.checkoutShow(userId, id)));
+    const user = await this.d.db.selectFrom('users').select(['email', 'stripe_customer_id']).where('id', '=', userId).executeTakeFirstOrThrow();
+    const customer = await this.d.cards.ensureCustomer({ id: userId, email: user.email, existingCustomerId: user.stripe_customer_id });
+    if (customer !== user.stripe_customer_id) await this.d.db.updateTable('users').set({ stripe_customer_id: customer }).where('id', '=', userId).execute();
+    // Stripe metadata values are capped at 500 characters: 10 ids fit.
+    const si = await this.d.cards.createSetupIntent(customer, { plaaka_user_id: userId, plaaka_show_ids: ids.join(',') });
+    return {
+      setupIntentId: si.id,
+      clientSecret: si.clientSecret,
+      consentVersion: this.d.business.prepayConsentVersion,
+      shows: shows.map((s) => ({ showId: s.id, price: this.d.business.showPassPrice[s.country] })),
+    };
+  }
+
+  async confirmCheckout(userId: string, showIds: string[], setupIntentId: string, consentVersion: string, ip: string | null): Promise<{ showIds: string[] }> {
     if (!this.d.cards) throw new HttpError(503, 'payments_unavailable', 'Card payments aren’t available yet.');
     if (consentVersion !== this.d.business.prepayConsentVersion) throw new HttpError(409, 'consent_outdated', 'Please review and accept the latest payment terms.');
-    const reg = await this.registration(userId, showId);
-    if (!reg) throw new HttpError(404, 'not_registered', 'Register for this show first.');
+    const ids = [...new Set(showIds)].sort();
+    for (const id of ids) await this.checkoutShow(userId, id);
     const user = await this.d.db.selectFrom('users').select('stripe_customer_id').where('id', '=', userId).executeTakeFirstOrThrow();
     const si = await this.d.cards.getSetupIntent(setupIntentId);
-    // The SetupIntent must belong to this user and show, and be completed in the browser.
-    if (si.status !== 'succeeded' || !si.paymentMethodId || si.customerId !== user.stripe_customer_id || si.metadata.plaaka_show_id !== showId) {
+    // The SetupIntent must belong to this user and exactly these shows, and be completed in the browser.
+    if (si.status !== 'succeeded' || !si.paymentMethodId || si.customerId !== user.stripe_customer_id || si.metadata.plaaka_user_id !== userId || si.metadata.plaaka_show_ids !== ids.join(',')) {
       throw new HttpError(400, 'setup_incomplete', 'We couldn’t save that card. Please try again.');
     }
-    await this.d.db
-      .updateTable('show_registrations')
-      .set({ prepay_payment_method: si.paymentMethodId, prepay_consent_at: this.d.now(), prepay_consent_version: consentVersion, updated_at: new Date() })
-      .where('id', '=', reg.id)
-      .execute();
-    await audit(this.d.db, 'prepay_saved', { userId, ip, meta: { showId, consentVersion } });
-    return this.view(userId, showId);
+    for (const id of ids) {
+      // Buying a pass registers you (free) with the default card selection if you weren't already.
+      if (!(await this.registration(userId, id))) await this.register(userId, id, {});
+      await this.d.db
+        .updateTable('show_registrations')
+        .set({ prepay_payment_method: si.paymentMethodId, prepay_consent_at: this.d.now(), prepay_consent_version: consentVersion, updated_at: new Date() })
+        .where('user_id', '=', userId)
+        .where('show_id', '=', id)
+        .execute();
+      await audit(this.d.db, 'prepay_saved', { userId, ip, meta: { showId: id, consentVersion } });
+    }
+    return { showIds: ids };
+  }
+
+  private async checkoutShow(userId: string, showId: string) {
+    const show = await this.showOrThrow(showId);
+    if (await this.isEnded(show)) throw new HttpError(410, 'show_ended', 'This show has ended.');
+    if (show.status === 'cancelled') throw new HttpError(409, 'show_cancelled', 'This show has been cancelled.');
+    const pass = await this.d.db.selectFrom('show_passes').select('status').where('user_id', '=', userId).where('show_id', '=', showId).executeTakeFirst();
+    if (pass?.status === 'paid') throw new HttpError(409, 'already_paid', 'You already have a pass for this show.');
+    return show;
   }
 
   // ------------------------------------------------------------------------------------------
@@ -241,8 +320,8 @@ export class AttendanceService {
       entryToken: token.token,
       storeProductId: this.d.business.storeProducts[show.country],
       price: this.d.business.showPassPrice[show.country],
-      // Web checkout links are only allowed in the app on US storefronts (ADR 0002).
-      webPurchaseUrl: fix.storefront === 'US' && this.d.env.WEB_PURCHASE_URL ? `${this.d.env.WEB_PURCHASE_URL.replace(/\/$/, '')}/shows/${showId}` : null,
+      // Web checkout links only where store rules allow them (ADR 0002; config webCheckout.storefronts).
+      webPurchaseUrl: this.webCheckoutAllowed(fix.storefront ?? null) ? this.checkoutUrl([showId]) : null,
       failureCode,
     };
   }

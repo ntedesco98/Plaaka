@@ -83,7 +83,21 @@ In-app, **native** non-IAP payment processing (for example a Stripe payment shee
 
 - **Web pre-purchase:** Stripe SetupIntent (Payment Element) plus a versioned consent checkbox. On the first verified check-in, the server charges the saved card off-session, once. A declined card becomes `payment_required` with `failureCode`, and the user can then add another card or use the store fallback.
 - **Store fallback:** a `StoreVerifier` interface. The only implementation in this build is `UnconfiguredStoreVerifier`, which refuses every receipt, so the app shows "Unlock show" disabled. Wiring RevenueCat (or direct App Store Server API / Play Developer API) needs your decision and store accounts.
-- **US link-out:** `payment_required.webPurchaseUrl` is set only when the request's storefront is `US` and `WEB_PURCHASE_URL` is configured. Canadian builds never get it.
+- **US link-out:** `payment_required.webPurchaseUrl` is set only when the request's storefront is listed in `config/business.json` → `webCheckout.storefronts` (default `["US"]`).
+
+### "Buy on plaaka.com" from the app (owner request, 2026-11-28)
+
+The owner asked to steer app users to buy passes on the website. Flow:
+1. After registering, the app asks "Get your show pass now?". Registered users without a saved card also see a "Buy your pass on plaaka.com" card on the show screen, and the "Unlock this show" card offers the same button.
+2. The app requests a **one-time handoff code**: `POST /auth/web-handoff`. It requires an app (bearer) session. The code lasts 120 s, is single use, and is stored hashed. The allowed target is only `/passes/checkout?shows=…`.
+3. The app opens `https://plaaka.com/handoff#code=…` in a **native browser sheet**: `openAuthSessionAsync` with an ephemeral session, which is ASWebAuthenticationSession on iOS and Custom Tabs on Android. The code is in the URL fragment, so it never reaches a server log. The page removes it from the address bar and exchanges it, with an Origin check, for a web session cookie.
+4. On `/passes/checkout`, the user picks **one or more shows** and saves a card once with Stripe (one SetupIntent covering up to 10 shows). Each show is charged separately, only at its own first verified entry. Shows not yet registered are registered for free.
+5. "Return to the Plaaka app" (`plaaka://shows/<id>`) closes the sheet, and the app refreshes the registration.
+
+**Store-policy limits that still apply:**
+- **Canada:** Apple and Google don't permit steering to web purchase of digital content in Canadian storefronts. So `webCheckout.storefronts` is `["US"]`, and the Canadian app shows no prompt (tested). Adding `"CA"` is a one-line config change, but it risks rejection or removal. Don't do it without legal advice.
+- **Storefront detection is provisional.** The app currently uses the device region (`expo-localization`). Before submission, read the real storefront from the billing library: StoreKit `Storefront.current` on iOS, Play Billing `getBillingConfig` on Android, or RevenueCat.
+- **iOS US:** since the May 2025 guideline change, US-storefront apps may include buttons and links to web purchase. Google Play US external links came under the Epic v. Google remedies. Re-check both rules at submission time, because they keep changing.
 - **Duplicates:** a store purchase for an already-paid show returns `already_paid`, and `duplicate_purchase_refund_needed` is audit-logged. Automatic refund via the store API comes with the verifier.
 
 ## Sources

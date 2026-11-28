@@ -8,7 +8,7 @@ import { FakeCardProvider, type StoreVerifier } from './modules/payments/provide
 import { PoliteFetcher } from './modules/shows/import/fetcher.js';
 import { ShowImporter } from './modules/shows/import/importer.js';
 import { CsvSource } from './modules/shows/import/sources.js';
-import { createHarness, type Harness } from './test/harness.js';
+import { createHarness, WEB_ORIGIN, type Harness } from './test/harness.js';
 
 // Clock under test control. Dallas is UTC−6 in December (CST); Toronto UTC−5 (EST).
 const clock = { now: new Date('2026-12-05T16:00:00Z') }; // Sat Dec 5, 10:00 CST
@@ -38,7 +38,7 @@ let h: Harness;
 const show: Record<string, string> = {};
 
 beforeAll(async () => {
-  h = await createHarness({ now: () => clock.now, cardPayments: cards, storeVerifier: store, env: { WEB_PURCHASE_URL: 'https://plaaka.test' } });
+  h = await createHarness({ now: () => clock.now, cardPayments: cards, storeVerifier: store, });
   const dir = mkdtempSync(`${tmpdir()}/plaaka-att-`);
   writeFileSync(`${dir}/s.csv`, CSV);
   const importer = new ShowImporter({ db: h.db, env: h.env, business: loadBusinessConfig(h.env.BUSINESS_CONFIG_PATH), geocoder: new StaticGeocoder({}), footprints: new NoFootprints(), storage: h.storage, mailer: h.mailer, fetcher: new PoliteFetcher(), today: () => '2026-11-28' });
@@ -226,7 +226,7 @@ describe('payment (acceptance: exactly once per user per show)', () => {
     const u = await newUser();
     await register(u, show['Test Two-Day Show']!);
     const r = await checkIn(u, show['Test Two-Day Show']!, INSIDE);
-    expect(r).toMatchObject({ status: 'payment_required', storeProductId: 'show_pass_us', webPurchaseUrl: `https://plaaka.test/shows/${show['Test Two-Day Show']}`, failureCode: null });
+    expect(r).toMatchObject({ status: 'payment_required', storeProductId: 'show_pass_us', webPurchaseUrl: `${WEB_ORIGIN}/passes/checkout?shows=${show['Test Two-Day Show']}`, failureCode: null });
     // Canadian storefront: no web purchase link in the app (ADR 0002).
     const ca = await checkIn(u, show['Test Two-Day Show']!, INSIDE, { storefront: 'CA' });
     expect(ca.webPurchaseUrl).toBeNull();
@@ -331,5 +331,92 @@ describe('end of show (acceptance: ended shows can’t be entered)', () => {
     const fresh = await newUser();
     expect((await h.req({ method: 'POST', url: `/shows/${show['Test Two-Day Show']}/registration`, headers: fresh.headers, payload: {} })).statusCode).toBe(410);
     expect(await h.db.selectFrom('entry_tokens').select('user_id').where('show_id', '=', show['Test Two-Day Show']!).execute()).toEqual([]);
+  });
+});
+
+describe('"Buy on plaaka.com" from the app (web handoff + multi-show checkout)', () => {
+  const handoff = (u: { headers: Record<string, string> }, storefront: string | null, next = '/passes/checkout') =>
+    h.req({ method: 'POST', url: '/auth/web-handoff', headers: u.headers, payload: { next, storefront } });
+  const codeOf = (url: string) => decodeURIComponent(new URL(url).hash.replace(/^#code=/, ''));
+  const exchange = (code: string, origin: string | null = WEB_ORIGIN) => h.req({ method: 'POST', url: '/auth/web-handoff/exchange', headers: origin ? { origin } : {}, payload: { code } });
+
+  it('is offered only on allowed storefronts, and only to app sessions', async () => {
+    const u = await newUser();
+    expect((await handoff(u, 'CA')).json().error.code).toBe('web_checkout_unavailable');
+    expect((await handoff(u, null)).statusCode).toBe(403);
+    expect((await handoff(u, 'US', 'https://evil.example/steal')).statusCode).toBe(400);
+    expect((await handoff(u, 'US', '/settings')).statusCode).toBe(400);
+    const r = await register(u, show['Test Two-Day Show']!);
+    expect(r.webCheckoutStorefronts).toEqual(['US']);
+  });
+
+  it('the code travels in the URL fragment, works once, and needs the web origin', async () => {
+    const u = await newUser();
+    const res = await handoff(u, 'US', `/passes/checkout?shows=${show['Test Two-Day Show']}`);
+    expect(res.statusCode, res.body).toBe(200);
+    const { url, expiresIn } = res.json();
+    expect(url.startsWith(`${WEB_ORIGIN}/handoff#code=`)).toBe(true);
+    expect(new URL(url).search).toBe(''); // nothing sensitive in the query string or server logs
+    expect(expiresIn).toBe(120);
+    const code = codeOf(url);
+    expect((await exchange(code, null)).statusCode).toBe(403);
+    expect((await exchange(code, 'https://evil.example')).statusCode).toBe(403);
+    const ok = await exchange(code);
+    expect(ok.statusCode, ok.body).toBe(200);
+    expect(ok.json()).toMatchObject({ user: { id: u.id }, next: `/passes/checkout?shows=${show['Test Two-Day Show']}` });
+    expect(ok.json().accessToken).toBeUndefined(); // web sessions are cookie-only
+    expect(ok.cookies.map((c) => c.name).sort()).toEqual(['__Host-plaaka_at', '__Host-plaaka_rt'].sort());
+    expect((await exchange(code)).json().error.code).toBe('handoff_expired');
+    // Codes are stored hashed.
+    const rows = await h.db.selectFrom('web_handoffs').select('code_hash').where('user_id', '=', u.id).execute();
+    expect(rows.every((r) => !r.code_hash.toString('utf8').includes(code))).toBe(true);
+  });
+
+  it('expired codes are refused', async () => {
+    const u = await newUser();
+    const code = codeOf((await handoff(u, 'US')).json().url);
+    await h.db.updateTable('web_handoffs').set({ expires_at: new Date(Date.now() - 1000) }).where('user_id', '=', u.id).execute();
+    expect((await exchange(code)).statusCode).toBe(400);
+  });
+
+  it('buys passes for several shows with one card; each is charged only at its own first verified entry', async () => {
+    const u = await newUser();
+    await register(u, show['Test Two-Day Show']!);
+    const web = await exchange(codeOf((await handoff(u, 'US')).json().url));
+    const cookie = web.cookies.map((c) => `${c.name}=${c.value}`).join('; ');
+    const wh = { cookie, origin: WEB_ORIGIN };
+
+    const opts = (await h.req({ method: 'GET', url: `/passes/checkout?shows=${show['Test Toronto Show']}`, headers: wh })).json();
+    expect(opts.shows.map((s: { name: string; registered: boolean }) => [s.name, s.registered])).toEqual(
+      expect.arrayContaining([
+        ['Test Two-Day Show', true],
+        ['Test Toronto Show', false],
+      ]),
+    );
+    expect(opts.shows.find((s: { name: string }) => s.name === 'Test Cancelled Show')).toBeUndefined();
+
+    const ids = [show['Test Two-Day Show']!, show['Test Toronto Show']!];
+    expect((await h.req({ method: 'POST', url: '/passes/checkout', headers: wh, payload: { showIds: [show['Test Cancelled Show']] } })).statusCode).toBe(409);
+    const start = await h.req({ method: 'POST', url: '/passes/checkout', headers: wh, payload: { showIds: ids } });
+    expect(start.statusCode, start.body).toBe(200);
+    const si = start.json();
+    expect(si.shows.map((s: { price: { currency: string } }) => s.price.currency).sort()).toEqual(['CAD', 'USD']);
+    const before = cards.charges.length;
+    cards.completeSetup(si.setupIntentId, 'pm_card_visa');
+    // The confirmation must name exactly the shows the card was saved for.
+    expect((await h.req({ method: 'POST', url: '/passes/checkout/confirm', headers: wh, payload: { showIds: [ids[0]], setupIntentId: si.setupIntentId, consentVersion: si.consentVersion } })).statusCode).toBe(400);
+    const done = await h.req({ method: 'POST', url: '/passes/checkout/confirm', headers: wh, payload: { showIds: ids, setupIntentId: si.setupIntentId, consentVersion: si.consentVersion } });
+    expect(done.statusCode, done.body).toBe(200);
+    expect(cards.charges.length).toBe(before); // nothing charged at purchase time
+
+    // Toronto was registered automatically, with the saved card.
+    const tor = (await h.req({ method: 'GET', url: `/shows/${ids[1]}/registration`, headers: u.headers })).json();
+    expect(tor.prepay).toMatchObject({ active: true });
+    const r = await checkIn(u, ids[0]!, INSIDE);
+    expect(r).toMatchObject({ status: 'checked_in', charged: true });
+    expect(cards.charges.length).toBe(before + 1);
+    // A paid show is no longer offered.
+    const after = (await h.req({ method: 'GET', url: '/passes/checkout', headers: wh })).json();
+    expect(after.shows.map((s: { showId: string }) => s.showId)).toEqual([ids[1]]);
   });
 });
