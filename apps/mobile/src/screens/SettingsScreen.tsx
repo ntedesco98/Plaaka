@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { api } from '@/lib/api';
+import { forgetChatKey } from '@/lib/chat';
 import { announce } from '@/lib/announce';
 import { fromApi, type FormErrors } from '@/lib/form';
 import { useSession } from '@/lib/session';
@@ -62,6 +63,7 @@ export function SettingsScreen() {
     setDeleting(true);
     try {
       await api.deleteAccount(deletePassword);
+      await forgetChatKey().catch(() => undefined);
       setMe(null);
       announce('Your account has been deleted');
       router.replace('/');

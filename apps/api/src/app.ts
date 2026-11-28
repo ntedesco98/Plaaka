@@ -23,6 +23,9 @@ import type { CatalogAdapter } from './modules/catalog/types.js';
 import { cardRoutes } from './modules/cards/routes.js';
 import { showRoutes } from './modules/shows/routes.js';
 import { attendanceRoutes } from './modules/attendance/routes.js';
+import { ChatService } from './modules/inshow/chat.js';
+import { inShowRoutes } from './modules/inshow/routes.js';
+import { PostgresShowSearch } from './modules/inshow/search.js';
 import { AttendanceService, MemoryLastFixStore, RedisLastFixStore } from './modules/attendance/service.js';
 import { FakeCardProvider, StripeCardProvider, UnconfiguredStoreVerifier, type CardPaymentProvider, type StoreVerifier } from './modules/payments/providers.js';
 import { CardService } from './modules/cards/service.js';
@@ -159,6 +162,8 @@ export async function buildApp({ env, business, db, mailer, storage, redis, clas
       });
     }
     await attendanceRoutes(app, ctx, attendance);
+    const chat = new ChatService({ db, attendance, mailer: ctx.mailer, env });
+    await inShowRoutes(app, ctx, { attendance, search: new PostgresShowSearch(db, now ?? (() => new Date())), chat });
   }
   return app;
 }

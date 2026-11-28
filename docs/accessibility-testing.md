@@ -104,5 +104,21 @@ Same steps as iOS. Radios read as "Selected/Not selected, System, radio button".
 4. Turn on a mock-location app (Android developer options). Check-in must be refused with a spoken reason.
 5. **Web:** With a screen reader, the consent text is read before the "Save card" button. Stripe's card fields are labelled in its iframe.
 
+### Phase 5: in-show search and messaging
+
+**Automated (`apps/mobile/src/__tests__/phase5.test.tsx`):**
+- Search announces "N listings found". Each merged listing is one button read as name, title, how many attendees have it, vendor count and lowest price. Filters are radios and switches with labels.
+- On the owners screen, the vendor badge is read as "Vendor, table B12": it is text plus a star, never color alone. Photos have alt text. "Message [username]" opens the chat.
+- In chat, incoming messages are announced as "[username]: [text]". Each message is one element read as "[sender], [time]: [text]". Out of the zone, a read-only alert is shown and Send and Propose a meetup are disabled. Meetup proposals include the safety tip in the spoken label. Form errors are announced.
+- The a11y audit (labels, roles, 44 pt targets) passes on the search, owners and chat screens.
+
+**Manual (real devices, two test accounts at a test venue):**
+1. With VoiceOver/TalkBack, check in on both phones. On phone A, Search, type a name, then Search. You should hear "N listings found". Swipe through the results.
+2. Open a listing and swipe to the vendor badge, the photos ("Front of …'s card: …") and "Message …". Double-tap Message.
+3. Send a message from A. On B (chat open), you should hear "A: …".
+4. On A, choose Propose a meetup. The safety tip is read before the fields, and an empty time gives "Enter a time like 3:30 PM".
+5. Walk A out of the zone, or simulate it. Within about 3 minutes you should hear "You've left the show zone. Messaging is paused." The chat shows a read-only alert, and Send is dimmed and reads as disabled.
+6. At 200% font size, message bubbles wrap without clipping, and the filters stack vertically.
+
 ### Later phases
-- Phase 5: search result counts and message announcements.
+- Phase 6: full audit with real devices and assistive-tech users.

@@ -14,6 +14,8 @@ import { SessionService } from '../modules/auth/sessions.js';
 import { TokenService } from '../modules/auth/tokens.js';
 
 const { values } = parseArgs({
+  // `pnpm run x -- --flag` passes a literal "--" through; drop it so flags still parse.
+  args: process.argv.slice(2).filter((a) => a !== '--'),
   options: { username: { type: 'string' }, reason: { type: 'string' }, unban: { type: 'boolean', default: false } },
 });
 if (!values.username || (!values.unban && !values.reason)) {

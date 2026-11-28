@@ -20,7 +20,10 @@ export type AuditEvent =
   | 'payment_succeeded'
   | 'payment_failed'
   | 'duplicate_purchase_refund_needed'
-  | 'web_handoff_issued';
+  | 'web_handoff_issued'
+  | 'user_blocked'
+  | 'report_submitted'
+  | 'report_reviewed';
 
 export async function audit(
   db: Db,

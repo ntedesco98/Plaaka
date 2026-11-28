@@ -78,6 +78,16 @@ What is enforced today, and where. Items for later phases are listed at the end.
 | App → web handoff | The one-time code is 120 s, single use and hashed. It can be minted only by bearer (app) sessions, and only for the checkout path (regex allow-list, also re-checked by the web page). It travels in the URL fragment, which is not sent to servers, and is cleared from the address bar on load. The exchange requires an allowed Origin and yields a cookie-only web session. The browser sheet is ephemeral. The sign-in page's `next` parameter accepts same-site paths only. |
 | Attestation | `ATTESTATION_REQUIRED` hook in place; App Attest / Play Integrity verification lands in Phase 6. |
 
+## In-show search and messaging (Phase 5)
+
+| Area | Control |
+|---|---|
+| Who sees what | Search, owner lists and show-scoped card photos require the viewer to be paid and checked in today. They include only cards made visible for that show, by owners verified today, who are not banned and not blocked in either direction. All of it is checked server-side on every request. Photos are sent with `private, no-store`. |
+| E2E encryption | X25519 + HKDF-SHA256 + XChaCha20-Poly1305 (`packages/chat-crypto`, @noble v2.4). Secret keys exist only in the Keychain / Keystore on the device. The server stores ciphertext, nonce and key ids only; it can't see plaintext or the message type. Tests confirm this. A per-chat safety code guards against key substitution. See ADR 0007. |
+| Sending | Each send carries a fresh location fix, verified like check-in (mock, accuracy, freshness, impossible travel, geofence). Out of zone means read-only. Rate limit: 30 messages per minute. Body limit: 32 KB. |
+| Deletion | Chats and messages are deleted when the show ends and when an account is deleted. Devices keep decrypted messages in memory only. The chat key is removed on sign-out and account deletion. |
+| Abuse | Block works both ways. Reports go to the database and the support inbox. Submitted message ids and senders are verified against stored ciphertext metadata. Moderation is done by CLI (`docs/moderation.md`). Report creation is limited to 10 per hour. |
+
 ## Later phases
 
 Least-privilege DB roles and encryption at rest are deployment configuration (see PROGRESS.md, open items). EXIF stripping (Phase 2). Attestation (App Attest / Play Integrity), certificate pinning, honeypots and canary records, and scraping detection (Phase 6).

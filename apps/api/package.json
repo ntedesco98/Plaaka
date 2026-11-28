@@ -13,7 +13,8 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "user:ban": "tsx src/scripts/ban-user.ts",
     "import:shows": "tsx src/scripts/import-shows.ts",
-    "postal:load": "tsx src/scripts/load-postal.ts"
+    "postal:load": "tsx src/scripts/load-postal.ts",
+    "reports:review": "tsx src/scripts/review-reports.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
@@ -47,6 +48,7 @@
     "exif-reader": "^2.0.3",
     "tsx": "^4.20.0",
     "typescript": "~6.0.3",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "@plaaka/chat-crypto": "workspace:*"
   }
 }

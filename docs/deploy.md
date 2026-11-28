@@ -1,0 +1,54 @@
+# Deploying Plaaka
+
+Plaaka has three deployable parts. **Vercel hosts only the website.** The API is a long-running Fastify server with Postgres + PostGIS and Redis, so it needs its own host.
+
+| Part | Where | Notes |
+|---|---|---|
+| Website (`apps/web`, Next.js 16) | **Vercel** | Config in `apps/web/vercel.json`. |
+| API (`apps/api`, Fastify) | A container host such as Fly.io, Render, Railway or AWS ECS/App Runner | `pnpm --filter @plaaka/api build && node apps/api/dist/server.js`. Runs migrations with `db:migrate` and the end-of-show job every 5 min. |
+| Database | Postgres 16 with **PostGIS**, `pg_trgm` and `citext`, for example Neon, Supabase, RDS or Crunchy Bridge | The extensions must be created by a superuser once (`create extension postgis; create extension pg_trgm; create extension citext;`). |
+| Redis | Upstash, Redis Cloud or ElastiCache | Rate limits and 30-minute last-fix storage. |
+| Images | S3 or a compatible store (R2, B2) | `STORAGE_DRIVER=s3`, private bucket, SSE on. |
+
+## 1. Website on Vercel
+
+1. Push this repository to GitHub.
+2. In Vercel: **Add New → Project → Import** the repository.
+3. Set **Root Directory** to `apps/web`. Leave "Include files outside the root directory" **on**, because the website uses the shared `packages/*`. Vercel reads `apps/web/vercel.json`, which installs with pnpm at the repo root, builds with Turborepo and runs the client-bundle secret scan.
+4. **Environment variables** (Production):
+
+| Name | Example | Notes |
+|---|---|---|
+| `PUBLIC_WEB_ORIGIN` | `https://plaaka.com` | Used for redirects and links. |
+| `NEXT_PUBLIC_API_URL` | `https://api.plaaka.com` | Public. |
+| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | `pk_live_…` | Public by design. If you leave it empty, checkout shows "not set up yet". |
+| `NEXT_PUBLIC_APP_STORE_URL`, `NEXT_PUBLIC_PLAY_STORE_URL` | store links | Optional. |
+
+Never put `STRIPE_SECRET_KEY`, `DATABASE_URL` or other server secrets in the Vercel project. The website doesn't need them, and the bundle scan fails the build if one leaks into client code.
+
+5. **Domains:** add `plaaka.com` (and `www`, redirecting to it). Serve the API from a **subdomain of the same site** (`api.plaaka.com`). Sign-in cookies are `SameSite=Strict`, so they only work when the website and API share a site. Vercel preview URLs (`*.vercel.app`) can browse shows, but can't sign in unless you also run a preview API under the same site.
+
+## 2. API
+
+Required environment variables (see `.env.example` for the full list):
+
+| Name | Purpose |
+|---|---|
+| `NODE_ENV=production`, `FORCE_HTTPS=true`, `TRUST_PROXY=true` | |
+| `DATABASE_URL`, `REDIS_URL` | |
+| `JWT_SIGNING_KEY` | 32+ random bytes |
+| `CORS_ORIGINS=https://plaaka.com`, `PUBLIC_WEB_ORIGIN=https://plaaka.com` | |
+| `STORAGE_DRIVER=s3`, `S3_*` | |
+| `ANTHROPIC_API_KEY` | Card recognition |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | |
+| `SMTP_URL`, `MAIL_FROM`, `SUPPORT_INBOX_EMAIL` | Reports are emailed to `SUPPORT_INBOX_EMAIL`. |
+
+Then:
+1. Run `pnpm --filter @plaaka/api db:migrate` once per deploy.
+2. Health check: `GET /health`.
+
+## 3. Mobile apps
+
+Build with EAS (Expo Application Services) once the store accounts exist:
+- Set `EXPO_PUBLIC_API_URL=https://api.plaaka.com`.
+- The `plaaka://` scheme is already configured. The web checkout's "Return to the Plaaka app" relies on it.

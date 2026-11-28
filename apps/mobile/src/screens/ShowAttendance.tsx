@@ -112,7 +112,14 @@ export function ShowAttendance({ show }: { show: ShowDetail }) {
               <Text style={[ui.body, { color: colors.text, fontWeight: '700' }]}>✓ Checked in today</Text>
               <Body>{presence ? (presence.inZone ? 'You’re in the show zone. Messaging is on.' : 'You’ve left the show zone. Messaging is paused.') : 'Verifying your location…'}</Body>
             </View>
-          ) : (
+          ) : null}
+          {activeToday ? (
+            <View style={ui.row}>
+              <Button label="Search cards at this show" onPress={() => router.push({ pathname: '/shows/[id]/search', params: { id: show.id } })} />
+              <Button variant="secondary" label="Messages" onPress={() => router.push({ pathname: '/shows/[id]/messages', params: { id: show.id } })} />
+            </View>
+          ) : null}
+          {activeToday ? null : (
             <Button
               label="Check in"
               busy={busy}

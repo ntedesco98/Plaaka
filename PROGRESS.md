@@ -1,6 +1,6 @@
 # Plaaka 2.0 — Progress
 
-## Current status: Phase 4 complete. ⏸ Waiting for owner approval before Phase 5 (in-show search and messaging).
+## Current status: Phase 5 complete. ⏸ Waiting for owner approval before Phase 6 (hardening, attestation, full accessibility audit).
 
 ### Owner decisions log
 | Date | Decision |
@@ -10,6 +10,49 @@
 | 2026-11-28 | Phase 1 approved. |
 | 2026-11-28 | Phase 2 approved. |
 | 2026-11-28 | Phase 3 approved. |
+| 2026-11-28 | Phase 4 approved. Owner request: prompt mobile users to buy passes on plaaka.com in a native browser pop-up (multi-show checkout). Built; limited to US storefronts by store rules (ADR 0002). |
+
+---
+
+## Phase 5 — In-show search and messaging (plus "Buy on plaaka.com")
+
+### Delivered
+- **"Buy on plaaka.com" (owner request):** after registering, the app asks "Get your show pass now?". A "Buy your pass on plaaka.com" card and the Unlock screen open the web checkout in a **native browser sheet** (ASWebAuthenticationSession / Chrome Custom Tabs), already signed in through a one-time code in the URL fragment. `/passes/checkout` buys passes for **one or more shows** with a single saved card. Each show is still charged only at its first verified entry. "Return to the Plaaka app" closes the sheet. US storefronts only (config `webCheckout.storefronts`); see ADR 0002.
+- **Search** (`GET /shows/:id/search`): name, athlete or character search with typo tolerance (Postgres FTS + trigram behind `ShowSearchIndex`). Filters: category, sport/game, year, set, parallel, graded/raw, company, grade, price, vendors only. Each card's copies are **merged by exact identity** into one listing with owner and vendor counts and the lowest price. Only cards made visible for the show, by owners verified today, unblocked and not banned.
+- **Owners** (`GET /shows/:id/listings/:key`): vendor badge and table first, photos (show-scoped, re-checked on each request), grade and cert, condition, asking price, **Message**.
+- **E2E chat:** keys generated on the device and kept in the Keychain/Keystore. X25519 + XChaCha20-Poly1305 (`packages/chat-crypto`). The server stores **ciphertext only**. Each send needs a **fresh in-zone fix**; outside the zone the chat is read-only. Meetup proposals (time + on-floor spot) are encrypted like any message. The **safety tip** shows on a chat's first message and on every meetup. A safety code lets people verify keys. Messages are announced to screen readers.
+- **Block and report:** blocks work both ways (listings hidden, chats locked). Reports cover a listing, a person or chosen decrypted messages, are stored in `reports` and emailed to support. `reports:review` and `user:ban` scripts are documented in `docs/moderation.md`.
+- **End of show:** all its conversations and messages are deleted. Devices keep decrypted messages in memory only.
+- **Deploy:** `apps/web/vercel.json` and `docs/deploy.md` (Vercel for the website; the API needs its own host with Postgres+PostGIS and Redis).
+
+### Acceptance checks
+| Check | Result | Evidence |
+|---|---|---|
+| Two test users in the zone can find each other's cards and message | ✅ | `apps/api/src/inshow.test.ts`: search merges 3 copies into 1 listing, owners list, conversation start, a real encrypted round trip (text + meetup) decrypted by the other side |
+| Messages can't be sent from outside the zone | ✅ | Out-of-zone send → 403 `outside_zone`; the chat stays readable with `canSend: false`; back inside, sending works. Mobile: Send/Meetup disabled with an alert (`phase5.test.tsx`) |
+| The server stores only ciphertext | ✅ | `messages` columns are checked exactly. Stored ciphertext is scanned for plaintext and type markers. Mobile test proves the request body has no plaintext and the peer can decrypt it |
+| Chats are gone after the show ends | ✅ | After `endFinishedShows`: 0 conversations, 0 messages, chat 404, search 403 |
+| Web checkout from the app | ✅ | Handoff: storefront gating, fragment-only code, single use, expiry, Origin check, cookie-only session. Multi-show checkout charges nothing until entry, then once per show |
+| Lint, typecheck, tests | ✅ | **307 passing** (API 124 + 2 live-only skipped, web 48, mobile 40, chat-crypto 7, other packages 88) |
+| No secrets in client bundles | ✅ | Web + iOS + Android rebuilt with canary env: 193 files scanned, clean. Chat crypto confirmed in both Hermes bundles |
+
+### Bugs found and fixed
+- An out-of-zone presence fix didn't pause messaging until the 5-minute freshness window ran out. `show_checkins.in_zone` now records the latest verdict.
+- `user:ban` (since Phase 1) and the new `reports:review` rejected the documented `pnpm … -- --flag` form. Both now ignore the literal `--`.
+
+### Assumptions (Phase 5)
+- **@noble instead of libsodium:** same construction (`crypto_box_curve25519xchacha20poly1305`), pure JS because Hermes has no WebAssembly (ADR 0007).
+- One active chat key per account. A reinstall makes older messages unreadable on the new device. No push notifications yet: the open chat polls every 4 s.
+- Any attendee verified today can start a chat with any other attendee verified today, not only someone whose card they opened.
+- Price filters compare in the show's currency. Cards priced in the other currency are left out when a price filter is set.
+- **Storefront detection is provisional** (device region). It must come from StoreKit / Play Billing before store submission.
+
+### Decisions needed from the owner
+1. **GitHub:** this session can't see any of your repositories, so nothing has been pushed. The work exists only in this cloud session. Connect GitHub for Claude (claude.ai/connect-github), install the Claude GitHub App on the repo, and tell me its name.
+2. **API hosting** (Vercel covers only the website): pick a host, a Postgres provider with PostGIS, and a Redis provider. See `docs/deploy.md`.
+3. **Canadian storefront:** keep "Buy on plaaka.com" US-only (recommended), or get legal advice on Canada.
+4. **Support inbox address** for reports (`SUPPORT_INBOX_EMAIL`).
+5. Still open: Stripe keys, store billing/RevenueCat, the Anthropic key, data providers, show sources, geocoder, logo confirmation and legal review.
 
 ---
 

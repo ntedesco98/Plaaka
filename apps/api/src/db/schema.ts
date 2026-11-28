@@ -198,6 +198,7 @@ export interface ShowCheckinsTable {
   verified_at: Date;
   access_until: Date;
   last_in_zone_at: Date;
+  in_zone: Generated<boolean>;
   platform: string;
 }
 
@@ -255,8 +256,59 @@ export interface WebHandoffsTable {
   used_at: Date | null;
 }
 
+export interface UserKeysTable {
+  id: string;
+  user_id: string;
+  public_key: Buffer;
+  created_at: Generated<Date>;
+  revoked_at: Date | null;
+}
+export interface BlocksTable {
+  blocker_id: string;
+  blocked_id: string;
+  created_at: Generated<Date>;
+}
+export interface ConversationsTable {
+  id: string;
+  show_id: string;
+  user_a: string;
+  user_b: string;
+  created_at: Generated<Date>;
+  last_message_at: Date | null;
+}
+export interface MessagesTable {
+  id: string;
+  conversation_id: string;
+  sender_id: string;
+  sender_key_id: string;
+  recipient_key_id: string;
+  ciphertext: Buffer;
+  nonce: Buffer;
+  created_at: Generated<Date>;
+}
+export interface ReportsTable {
+  id: string;
+  reporter_id: string | null;
+  target_user_id: string | null;
+  show_id: string | null;
+  kind: 'message' | 'listing' | 'user';
+  card_id: string | null;
+  reason: string;
+  details: string | null;
+  submitted_messages: ColumnType<Array<Record<string, unknown>>, string | undefined, string>;
+  status: Generated<'open' | 'reviewed'>;
+  resolution: string | null;
+  created_at: Generated<Date>;
+  reviewed_at: Date | null;
+}
+
 export interface Database {
   web_handoffs: WebHandoffsTable;
+  user_keys: UserKeysTable;
+  blocks: BlocksTable;
+  conversations: ConversationsTable;
+  messages: MessagesTable;
+  reports: ReportsTable;
   shows: ShowsTable;
   show_days: ShowDaysTable;
   show_sources: ShowSourcesTable;

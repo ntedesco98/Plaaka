@@ -10,6 +10,16 @@ import {
   passCheckoutIntent,
   passCheckoutResult,
   webHandoffResponse,
+  showSearchResponse,
+  listingOwnersResponse,
+  publicKeyResponse,
+  conversationResponse,
+  conversationListResponse,
+  messagesResponse,
+  chatMessage,
+  type ShowSearchQuery,
+  type SendMessageRequest,
+  type ReportRequest,
   type WebHandoffRequest,
   checkinResponse,
   presenceResponse,
@@ -221,6 +231,26 @@ export function createApiClient(opts: ApiClientOptions) {
     presence: (showId: string, fix: LocationFix) => request('POST', `/shows/${encodeURIComponent(showId)}/presence`, presenceResponse, fix),
     redeemStorePurchase: (b: { platform: 'ios' | 'android'; entryToken: string; transactionId: string; receipt?: string }) =>
       request('POST', '/passes/store', z.object({ status: z.enum(['paid', 'already_paid']) }), b),
+
+    // ---- In-show search and messaging (Phase 5; mobile) ----
+    searchShow: (showId: string, q: Partial<ShowSearchQuery> = {}) => {
+      const params = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== '' && v !== false).map(([k, v]) => [k, String(v)]));
+      return request('GET', `/shows/${encodeURIComponent(showId)}/search${params.size ? `?${params}` : ''}`, showSearchResponse, undefined, { retry: false });
+    },
+    listingOwners: (showId: string, key: string) => request('GET', `/shows/${encodeURIComponent(showId)}/listings/${encodeURIComponent(key)}`, listingOwnersResponse),
+    setChatKey: (publicKey: string) => request('PUT', '/me/chat-key', publicKeyResponse, { publicKey }),
+    startConversation: (showId: string, userId: string) => request('POST', `/shows/${encodeURIComponent(showId)}/conversations`, conversationResponse, { userId }),
+    listConversations: (showId: string) => request('GET', `/shows/${encodeURIComponent(showId)}/conversations`, conversationListResponse),
+    getConversation: (id: string) => request('GET', `/conversations/${encodeURIComponent(id)}`, conversationResponse),
+    listMessages: (id: string, after?: string) => request('GET', `/conversations/${encodeURIComponent(id)}/messages${after ? `?after=${encodeURIComponent(after)}` : ''}`, messagesResponse, undefined, { retry: false }),
+    sendMessage: (id: string, b: SendMessageRequest) => request('POST', `/conversations/${encodeURIComponent(id)}/messages`, chatMessage, b, { retry: false }),
+    block: async (userId: string) => {
+      await request('POST', '/blocks', null, { userId });
+    },
+    unblock: async (userId: string) => {
+      await request('DELETE', `/blocks/${encodeURIComponent(userId)}`, null);
+    },
+    report: (b: ReportRequest) => request('POST', '/reports', z.object({ reportId: z.string() }), b),
 
     /** Upload a card's front and back photos. `form` must contain `front` and `back` file parts. */
     uploadCard: (form: FormData): Promise<CardResponse> => request('POST', '/cards', cardResponse, form),

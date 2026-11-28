@@ -295,7 +295,7 @@ export class AttendanceService {
     await this.d.db
       .insertInto('show_checkins')
       .values({ id: uuidv7(), user_id: userId, show_id: showId, show_day: window.day, verified_at: now, access_until: window.closes, last_in_zone_at: now, platform: fix.platform })
-      .onConflict((oc) => oc.columns(['user_id', 'show_id', 'show_day']).doUpdateSet({ last_in_zone_at: now }))
+      .onConflict((oc) => oc.columns(['user_id', 'show_id', 'show_day']).doUpdateSet({ last_in_zone_at: now, in_zone: true }))
       .execute();
     await audit(this.d.db, 'checkin', { userId, ip, meta: { showId, day: window.day, platform: fix.platform } });
 
@@ -339,7 +339,7 @@ export class AttendanceService {
       .executeTakeFirst();
     const paid = (await this.d.db.selectFrom('show_passes').select('status').where('user_id', '=', userId).where('show_id', '=', showId).executeTakeFirst())?.status === 'paid';
     const inZone = gate.status !== 'rejected';
-    if (inZone && checkin) await this.d.db.updateTable('show_checkins').set({ last_in_zone_at: now }).where('id', '=', checkin.id).execute();
+    if (checkin) await this.d.db.updateTable('show_checkins').set(inZone ? { last_in_zone_at: now, in_zone: true } : { in_zone: false }).where('id', '=', checkin.id).execute();
     const accessActive = !!checkin && paid;
     return {
       inZone,
@@ -358,7 +358,7 @@ export class AttendanceService {
     const row = await this.d.db
       .selectFrom('show_checkins')
       .innerJoin('show_passes', (j) => j.onRef('show_passes.user_id', '=', 'show_checkins.user_id').onRef('show_passes.show_id', '=', 'show_checkins.show_id'))
-      .select(['show_checkins.last_in_zone_at'])
+      .select(['show_checkins.last_in_zone_at', 'show_checkins.in_zone'])
       .where('show_checkins.user_id', '=', userId)
       .where('show_checkins.show_id', '=', showId)
       .where('show_checkins.access_until', '>', now)
@@ -366,7 +366,7 @@ export class AttendanceService {
       .executeTakeFirst();
     if (!row) return { active: false, canMessage: false };
     const fresh = now.getTime() - row.last_in_zone_at.getTime() <= this.d.business.checkin.presenceFreshSeconds * 1000;
-    return { active: true, canMessage: fresh };
+    return { active: true, canMessage: fresh && row.in_zone };
   }
 
   /** All server-side checks shared by check-in and presence. */
@@ -531,7 +531,11 @@ export class AttendanceService {
       )
       returning s.id`.execute(this.d.db);
     const ids = rows.rows.map((r) => r.id);
-    if (ids.length) await this.d.db.deleteFrom('entry_tokens').where('show_id', 'in', ids).execute();
+    if (ids.length) {
+      await this.d.db.deleteFrom('entry_tokens').where('show_id', 'in', ids).execute();
+      // All chats tied to an ended show are deleted permanently (build prompt §11); messages cascade.
+      await this.d.db.deleteFrom('conversations').where('show_id', 'in', ids).execute();
+    }
     return ids;
   }
 
