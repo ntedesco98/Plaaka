@@ -14,7 +14,8 @@
     "user:ban": "tsx src/scripts/ban-user.ts",
     "import:shows": "tsx src/scripts/import-shows.ts",
     "postal:load": "tsx src/scripts/load-postal.ts",
-    "reports:review": "tsx src/scripts/review-reports.ts"
+    "reports:review": "tsx src/scripts/review-reports.ts",
+    "abuse": "tsx src/scripts/abuse.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
@@ -29,6 +30,7 @@
     "@plaaka/legal": "workspace:*",
     "@plaaka/types": "workspace:*",
     "@plaaka/validation": "workspace:*",
+    "cbor-x": "1.6.9",
     "csv-parse": "^7.0.3",
     "fastify": "^5.12.8",
     "ioredis": "^6.1.0",
@@ -42,13 +44,15 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@peculiar/x509": "3.1.0",
+    "@plaaka/chat-crypto": "workspace:*",
     "@types/node": "^22.10.0",
     "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "exif-reader": "^2.0.3",
+    "reflect-metadata": "0.2.2",
     "tsx": "^4.20.0",
     "typescript": "~6.0.3",
-    "vitest": "^4.1.12",
-    "@plaaka/chat-crypto": "workspace:*"
+    "vitest": "^4.1.12"
   }
 }

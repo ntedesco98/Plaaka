@@ -13,6 +13,9 @@ const PROD = {
   SMTP_URL: 'smtp://mail.internal:587',
   ANTHROPIC_API_KEY: 'placeholder-not-a-real-key',
   STORAGE_DRIVER: 's3',
+  APPLE_TEAM_ID: 'ABCDE12345',
+  APP_ATTEST_ROOT_CA_PATH: '/etc/plaaka/apple-app-attest-root.pem',
+  PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON: '{}',
 };
 
 describe('HTTPS enforcement (production)', () => {
@@ -79,6 +82,15 @@ describe('config', () => {
   });
   it('refuses to start in production without database, redis, signing key and mail', () => {
     expect(() => loadEnv({ NODE_ENV: 'production' })).toThrow(/DATABASE_URL, REDIS_URL, JWT_SIGNING_KEY, SMTP_URL, ANTHROPIC_API_KEY, STORAGE_DRIVER=s3/);
+  });
+  it('production requires app attestation (and its Apple/Google config) unless explicitly turned off', () => {
+    expect(loadEnv(PROD).ATTESTATION_REQUIRED).toBe(true);
+    const noAttest: Record<string, string> = { ...PROD };
+    for (const k of ['APPLE_TEAM_ID', 'APP_ATTEST_ROOT_CA_PATH', 'PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON']) delete noAttest[k];
+    expect(() => loadEnv(noAttest)).toThrow(/APPLE_TEAM_ID, APP_ATTEST_ROOT_CA_PATH, PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON/);
+    expect(loadEnv({ ...noAttest, ATTESTATION_REQUIRED: 'false' }).ATTESTATION_REQUIRED).toBe(false);
+    expect(loadEnv({ NODE_ENV: 'development' }).ATTESTATION_REQUIRED).toBe(false);
+    expect(() => loadEnv({ ...PROD, FORCE_HTTPS: 'false' })).toThrow(/FORCE_HTTPS=true/);
   });
   it('rejects an HSTS max-age under one year (preload list minimum)', () => {
     expect(() => loadEnv({ HSTS_MAX_AGE_SECONDS: '3600' })).toThrow(/Invalid environment/);

@@ -1,6 +1,7 @@
 import { createApiClient, type TokenStore } from '@plaaka/api-client';
 import * as SecureStore from 'expo-secure-store';
 import { publicConfig } from '@/config';
+import { requestHeaders } from './attestation';
 
 const KEY = 'plaaka.session';
 const OPTIONS = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
@@ -27,4 +28,12 @@ export const api = createApiClient({
   allowInsecureLocalhost: __DEV__,
   auth: { mode: 'bearer', tokenStore: secureTokenStore },
   onSessionExpired: () => onExpired?.(),
+  // Device id on every call; App Attest / Play Integrity on sensitive ones (build prompt §15).
+  headers: (req) =>
+    requestHeaders(req, {
+      challenge: async () => (await api.attestChallenge()).challenge,
+      register: async (keyId, attestation, challenge) => {
+        await api.registerIosKey({ keyId, attestation, challenge });
+      },
+    }),
 });

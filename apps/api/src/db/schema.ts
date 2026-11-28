@@ -302,7 +302,52 @@ export interface ReportsTable {
   reviewed_at: Date | null;
 }
 
+export interface CanariesTable {
+  id: string;
+  kind: 'show' | 'user' | 'card';
+  label: string;
+  created_at: Generated<Date>;
+}
+export interface AbuseFlagsTable {
+  id: string;
+  subject_type: 'ip' | 'user' | 'device';
+  subject: string;
+  reason: string;
+  path: string | null;
+  meta: ColumnType<Record<string, unknown>, string | undefined, string>;
+  created_at: Generated<Date>;
+}
+export interface AbuseBlocksTable {
+  subject_type: 'ip' | 'device' | 'user';
+  subject: string;
+  reason: string;
+  until: Date;
+  created_at: Generated<Date>;
+}
+
+export interface DeviceKeysTable {
+  key_id: string;
+  user_id: string;
+  platform: 'ios';
+  public_key: Buffer;
+  sign_count: ColumnType<string, number | undefined, number>;
+  receipt: Buffer | null;
+  created_at: Generated<Date>;
+  last_used_at: Date | null;
+}
+export interface AttestChallengesTable {
+  challenge_hash: Buffer;
+  user_id: string;
+  expires_at: Date;
+  used_at: Date | null;
+}
+
 export interface Database {
+  device_keys: DeviceKeysTable;
+  attest_challenges: AttestChallengesTable;
+  canaries: CanariesTable;
+  abuse_flags: AbuseFlagsTable;
+  abuse_blocks: AbuseBlocksTable;
   web_handoffs: WebHandoffsTable;
   user_keys: UserKeysTable;
   blocks: BlocksTable;

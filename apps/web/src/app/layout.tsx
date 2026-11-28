@@ -42,7 +42,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           {children}
         </main>
         <footer className="site-footer">
-          <nav aria-label="Legal">
+          {/* Same place on every page (WCAG 2.2 SC 3.2.6 Consistent Help). */}
+          <nav aria-label="Help and legal">
+            <a href="mailto:support@plaaka.com">Help &amp; contact</a>
             <Link href="/privacy">Privacy Policy</Link>
             <Link href="/terms">Terms of Service</Link>
           </nav>

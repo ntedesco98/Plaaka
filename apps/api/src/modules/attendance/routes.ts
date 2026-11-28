@@ -11,7 +11,7 @@ export async function attendanceRoutes(app: FastifyInstance, ctx: AccountContext
     return raw;
   };
   // Location endpoints are hot during a show; limit per IP generously, and per route.
-  const fixLimit = { rateLimit: { max: 60, timeWindow: '1 minute' } };
+  const fixLimit = { rateLimit: { max: 60, timeWindow: '1 minute' }, attest: true };
 
   app.get<{ Params: { id: string } }>('/shows/:id/registration', auth, async (req) => svc.view(req.userId!, id(req.params.id)));
   app.post<{ Params: { id: string } }>('/shows/:id/registration', auth, async (req, reply) => reply.code(201).send(await svc.register(req.userId!, id(req.params.id), registrationRequest.parse(req.body ?? {}))));
@@ -43,7 +43,7 @@ export async function attendanceRoutes(app: FastifyInstance, ctx: AccountContext
     return svc.confirmCheckout(req.userId!, b.showIds, b.setupIntentId, b.consentVersion, req.ip);
   });
 
-  app.post('/passes/store', { ...auth, config: { rateLimit: { max: 20, timeWindow: '1 hour' } } }, async (req) => svc.redeemStorePurchase(req.userId!, storePurchaseRequest.parse(req.body), req.ip));
+  app.post('/passes/store', { ...auth, config: { rateLimit: { max: 20, timeWindow: '1 hour' }, attest: true } }, async (req) => svc.redeemStorePurchase(req.userId!, storePurchaseRequest.parse(req.body), req.ip));
 
   /** The user's registrations, for "My shows". */
   app.get('/me/registrations', auth, async (req) => {

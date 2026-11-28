@@ -22,14 +22,14 @@ export async function inShowRoutes(app: FastifyInstance, ctx: AccountContext, de
   }
 
   // ---- Search ----
-  app.get<{ Params: { id: string } }>('/shows/:id/search', { ...auth, config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req) => {
+  app.get<{ Params: { id: string } }>('/shows/:id/search', { ...auth, config: { rateLimit: { max: 120, timeWindow: '1 minute' }, attest: true } }, async (req) => {
     const showId = uuid(req.params.id, 'Show not found');
     await requireAccess(req.userId!, showId);
     const q = showSearchQuery.parse(req.query);
     const r = await search.search(showId, req.userId!, q);
     return { ...r, limit: q.limit, offset: q.offset };
   });
-  app.get<{ Params: { id: string; key: string } }>('/shows/:id/listings/:key', auth, async (req) => {
+  app.get<{ Params: { id: string; key: string } }>('/shows/:id/listings/:key', { ...auth, config: { attest: true } }, async (req) => {
     const showId = uuid(req.params.id, 'Show not found');
     await requireAccess(req.userId!, showId);
     const r = await search.owners(showId, req.userId!, req.params.key);
@@ -48,10 +48,10 @@ export async function inShowRoutes(app: FastifyInstance, ctx: AccountContext, de
   });
 
   // ---- Keys ----
-  app.put('/me/chat-key', auth, async (req) => chat.setKey(req.userId!, publicKeyRequest.parse(req.body).publicKey));
+  app.put('/me/chat-key', { ...auth, config: { attest: true } }, async (req) => chat.setKey(req.userId!, publicKeyRequest.parse(req.body).publicKey));
 
   // ---- Conversations ----
-  app.post<{ Params: { id: string } }>('/shows/:id/conversations', { ...auth, config: { rateLimit: { max: 60, timeWindow: '1 hour' } } }, async (req) =>
+  app.post<{ Params: { id: string } }>('/shows/:id/conversations', { ...auth, config: { rateLimit: { max: 60, timeWindow: '1 hour' }, attest: true } }, async (req) =>
     chat.start(uuid(req.params.id, 'Show not found'), req.userId!, startConversationRequest.parse(req.body).userId),
   );
   app.get<{ Params: { id: string } }>('/shows/:id/conversations', auth, async (req) => ({ conversations: await chat.list(uuid(req.params.id, 'Show not found'), req.userId!) }));
@@ -60,7 +60,7 @@ export async function inShowRoutes(app: FastifyInstance, ctx: AccountContext, de
     const after = req.query.after && uuidV7.safeParse(req.query.after).success ? req.query.after : undefined;
     return chat.messages(uuid(req.params.cid), req.userId!, after);
   });
-  app.post<{ Params: { cid: string } }>('/conversations/:cid/messages', { ...auth, config: { rateLimit: { max: 30, timeWindow: '1 minute' } }, bodyLimit: 32 * 1024 }, async (req, reply) =>
+  app.post<{ Params: { cid: string } }>('/conversations/:cid/messages', { ...auth, config: { rateLimit: { max: 30, timeWindow: '1 minute' }, attest: true }, bodyLimit: 32 * 1024 }, async (req, reply) =>
     reply.code(201).send(await chat.send(uuid(req.params.cid), req.userId!, sendMessageRequest.parse(req.body), req.ip)),
   );
 

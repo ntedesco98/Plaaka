@@ -1,6 +1,6 @@
 # Plaaka 2.0 — Progress
 
-## Current status: Phase 5 complete. ⏸ Waiting for owner approval before Phase 6 (hardening, attestation, full accessibility audit).
+## Current status: Phase 6 complete. All six build phases are done. Next: the owner items in `docs/launch-checklist.md` (accounts, data sources, hosting, legal review, device testing).
 
 ### Owner decisions log
 | Date | Decision |
@@ -11,6 +11,44 @@
 | 2026-11-28 | Phase 2 approved. |
 | 2026-11-28 | Phase 3 approved. |
 | 2026-11-28 | Phase 4 approved. Owner request: prompt mobile users to buy passes on plaaka.com in a native browser pop-up (multi-show checkout). Built; limited to US storefronts by store rules (ADR 0002). |
+| 2026-11-28 | Phase 5 approved. GitHub repository `ntedesco98/Plaaka` created by owner (Claude GitHub App write access still needed). |
+
+---
+
+## Phase 6 — Hardening and launch prep
+
+### Delivered
+- **Honeypots and canary data** (ADR 0008). Decoy endpoints plus a `robots.txt` lure. A hit bans the account, blocks the IP and device for 24 h, and is audit-logged. Decoy responses contain only canary show, user and card ids, which exist nowhere else, so any later use of one is also caught. Canary data never reaches real users (tested). No decoys in client code (tested by scanning all web, mobile and api-client sources).
+- **Scraping detection:** per-account (or per-IP) counters for 404s on id routes, show views and searches. Past the configured thresholds, the subject is flagged and throttled.
+- **Rate limits** by verified account or IP, per device and per raw IP. Signed-in accounts aren't blocked because of a shared venue IP.
+- **App attestation:** App Attest (iOS) and Play Integrity (Android) on every sensitive call, signing the exact request. Apple attestation and assertion verification is done offline against the Apple root CA, with counter compare-and-set. Play verdicts are decoded through Google's API. Single-use nonces. **Required by default in production.**
+- **Certificate pinning** (SPKI, current + backup key) for release builds.
+- **Production config:** the server refuses to start without HTTPS enforcement and the attestation settings. `scripts/verify-production.mjs` checks HSTS preload, CSP, headers, redirects and TLS against the live site.
+- **WCAG 2.2 AA audit:** a new `site-audit.mjs` checks 64 page states (every page × signed out/in × light/dark × 1280/320 px) with axe plus checks for criteria new in 2.2. It found and fixed reflow at 320 px, small target size in the legal contents, and missing consistent help. It runs in CI. Report: `docs/accessibility/wcag-2.2-audit.md`.
+- **Performance:** layout shift fixed (CLS 0.25 → 0.00 on most pages; calendar 0.69 → 0.088). Search p95 < 210 ms at 6,000 cards, and new indexes were added. See `docs/performance.md`.
+- **Launch docs:** `docs/store-listing.md` (privacy label, Data safety, export compliance, age rating, review notes), `docs/launch-checklist.md`, `docs/moderation.md` (abuse CLI), `docs/deploy.md` (attestation and pins).
+
+### Acceptance checks
+| Check | Result | Evidence |
+|---|---|---|
+| Honeypot hits get flagged and blocked | ✅ | `apps/api/src/abuse.test.ts`: anonymous hit → decoy data, IP flagged and blocked; signed-in hit → account banned, sessions revoked, device blocked; canary id in path or body → caught; canaries never in real responses; enumeration → throttled |
+| Accessibility audit passes WCAG 2.2 AA | ✅ automated / ⏳ manual | 64/64 page states pass, all 3 keyboard walkthroughs pass, mobile a11y audits pass. Manual VoiceOver/TalkBack on devices is still to do (launch checklist) |
+| Security headers and HSTS verified in production config | ✅ | `security.test.ts` (production env: 308 redirect, HSTS preload, CSP, startup refuses an unsafe config). `verify-production.mjs` passed against the production builds locally (headers); run it against the live domains after deploy for TLS and redirects |
+| Lint, typecheck, tests | ✅ | **330 passing** (API 141, web 48, mobile 46, packages 95), 3 skipped (2 live-network, 1 opt-in perf) |
+| No secrets in client bundles | ✅ | 193 files scanned with canary env: clean |
+
+### Bugs found and fixed
+- Reflow at 320 px (every page), target size in the legal contents, missing help link, and layout shift on every page.
+- Migration error messages hid the database's own error; it is now included.
+
+### Assumptions (Phase 6)
+- Apple's root CA can't be fetched from this environment (apple.com is blocked), so the deployment provides it as a file (`APP_ATTEST_ROOT_CA_PATH`) after checking its fingerprint. Tests use a generated CA with the same structure.
+- Honeypot policy: immediate ban plus a 24 h IP/device block. Scraping patterns get a 1 h throttle. All thresholds are in `config/business.json`.
+- The zod locale bloat (~90 KB gzip) is left on the backlog (`docs/performance.md`).
+
+### Decisions needed from the owner
+1. **GitHub push access:** the repo is connected, but pushes are refused. Install the Claude GitHub App on `ntedesco98/Plaaka` (github.com/apps/claude) or reconnect GitHub in claude.ai settings. **Also consider making the repo private.**
+2. Everything under "Owner" in `docs/launch-checklist.md`: Apple/Google developer accounts, Stripe, data sources, hosting, legal review, review-show approach, export compliance.
 
 ---
 

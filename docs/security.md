@@ -88,6 +88,19 @@ What is enforced today, and where. Items for later phases are listed at the end.
 | Deletion | Chats and messages are deleted when the show ends and when an account is deleted. Devices keep decrypted messages in memory only. The chat key is removed on sign-out and account deletion. |
 | Abuse | Block works both ways. Reports go to the database and the support inbox. Submitted message ids and senders are verified against stored ciphertext metadata. Moderation is done by CLI (`docs/moderation.md`). Report creation is limited to 10 per hour. |
 
+## Hardening (Phase 6)
+
+| Area | Control |
+|---|---|
+| App attestation | App Attest (iOS) and Play Integrity (Android) on every sensitive call, each signing the exact request (method, path, body hash, time, nonce). Required by default in production, and the server won't start without the Apple and Google configuration. See ADR 0008. |
+| Certificate pinning | SPKI pins (current + backup) for the API host in release builds (`EXPO_PUBLIC_API_PINS`). |
+| Honeypots | Decoy endpoints plus `robots.txt` lure. A hit bans the account and blocks the IP and device for 24 h. Decoy data contains only canary ids. |
+| Canary records | Exist only in `canaries` and decoy responses. Any later use of one is a honeypot hit. They never appear to real users (tested). |
+| Scraping | Per-account (or per-IP when signed out) counters for 404s on id routes, show views and searches, with throttling past thresholds. UUIDv7 ids. |
+| Rate limits | By verified account or IP (global + per route), per device (300/min), per raw IP (3,000/min). Signed-in accounts aren't punished for a shared venue IP. |
+| Production config | The server refuses to start without HTTPS enforcement, attestation configuration and the core secrets. `scripts/verify-production.mjs` checks HSTS preload, CSP, headers, HTTP→HTTPS redirects and TLS 1.2+ against the live site. |
+| Moderation of automated blocks | `pnpm --filter @plaaka/api abuse` lists flags and blocks; `-- --unblock` lifts one. |
+
 ## Later phases
 
-Least-privilege DB roles and encryption at rest are deployment configuration (see PROGRESS.md, open items). EXIF stripping (Phase 2). Attestation (App Attest / Play Integrity), certificate pinning, honeypots and canary records, and scraping detection (Phase 6).
+Least-privilege database roles, encryption at rest, TLS policy and HSTS preload submission are deployment steps (`docs/launch-checklist.md`).

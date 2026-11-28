@@ -10,6 +10,7 @@ import {
   passCheckoutIntent,
   passCheckoutResult,
   webHandoffResponse,
+  attestChallengeResponse,
   showSearchResponse,
   listingOwnersResponse,
   publicKeyResponse,
@@ -70,8 +71,11 @@ export interface ApiClientOptions {
    * 'bearer' (mobile): tokens are kept in the platform keychain through `tokenStore`.
    */
   auth: { mode: 'cookie' } | { mode: 'bearer'; tokenStore: TokenStore };
-  /** Extra headers, e.g. platform attestation tokens (Phase 6). */
-  headers?: () => Record<string, string> | Promise<Record<string, string>>;
+  /**
+   * Extra headers per request, e.g. the device id and App Attest / Play Integrity tokens, which sign
+   * this exact request (method, path with query, and the JSON body as sent).
+   */
+  headers?: (req: { method: string; path: string; body: string | undefined }) => Record<string, string> | Promise<Record<string, string>>;
   /** Called when the session can't be refreshed, so the app can show the sign-in screen. */
   onSessionExpired?: () => void;
 }
@@ -95,18 +99,20 @@ export function createApiClient(opts: ApiClientOptions) {
   let refreshing: Promise<boolean> | null = null;
 
   async function raw(method: string, path: string, body?: unknown, withAuth = true): Promise<Response> {
-    const headers: Record<string, string> = { accept: 'application/json', ...(await opts.headers?.()) };
+    const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+    const json = body === undefined || isForm ? undefined : JSON.stringify(body);
+    const target = new URL(path, url);
+    const headers: Record<string, string> = { accept: 'application/json', ...(await opts.headers?.({ method, path: target.pathname + target.search, body: json })) };
     if (withAuth && opts.auth.mode === 'bearer') {
       const t = await opts.auth.tokenStore.get();
       if (t) headers.authorization = `Bearer ${t.accessToken}`;
     }
-    const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
     // For multipart, the runtime sets the content-type with its boundary.
-    if (body !== undefined && !isForm) headers['content-type'] = 'application/json';
-    return doFetch(new URL(path, url), {
+    if (json !== undefined) headers['content-type'] = 'application/json';
+    return doFetch(target, {
       method,
       headers,
-      body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
+      body: isForm ? (body as FormData) : json,
       credentials: opts.auth.mode === 'cookie' ? 'include' : 'omit',
     });
   }
@@ -220,6 +226,9 @@ export function createApiClient(opts: ApiClientOptions) {
       ),
     confirmPrepay: (showId: string, setupIntentId: string, consentVersion: string) =>
       request('POST', `/shows/${encodeURIComponent(showId)}/registration/prepay/confirm`, registrationResponse, { setupIntentId, consentVersion }),
+    /** App attestation (iOS): a single-use challenge, then the Apple-signed key attestation. */
+    attestChallenge: () => request('POST', '/attest/challenge', attestChallengeResponse, {}, { retry: false }),
+    registerIosKey: (b: { keyId: string; attestation: string; challenge: string }) => request('POST', '/attest/ios', z.object({ ok: z.literal(true) }), b, { retry: false }),
     /** App only: a one-time link that opens plaaka.com checkout already signed in. */
     webHandoff: (b: WebHandoffRequest) => request('POST', '/auth/web-handoff', webHandoffResponse, b, { retry: false }),
     /** Web only: swap the one-time code for a web session (cookies). */

@@ -2,6 +2,7 @@ import type { MeResponse } from '@plaaka/validation';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTheme } from '@/theme/ThemeProvider';
 import { api, secureTokenStore, setSessionExpiredHandler } from './api';
+import { forgetAttestationKey } from './attestation';
 import { forgetChatKey } from './chat';
 
 interface SessionValue {
@@ -45,6 +46,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await api.logout().catch(() => undefined);
     // Chat keys belong to this account on this device; another account must not inherit them.
     await forgetChatKey().catch(() => undefined);
+    await forgetAttestationKey().catch(() => undefined);
     setMeState(null);
   }, []);
 

@@ -43,6 +43,16 @@
     "CA": "show_pass_ca"
   },
   "prepayConsentVersion": "2026-11-28-v1",
+  "abuse": {
+    "honeypotBlockHours": 24,
+    "banUsersOnHoneypot": true,
+    "canaryShows": 6,
+    "enumeration": { "windowMinutes": 10, "max404s": 40 },
+    "volume": { "windowMinutes": 60, "maxShowViews": 400, "maxSearches": 900 },
+    "throttleMinutes": 60,
+    "perDevicePerMinute": 300,
+    "perIpPerMinute": 3000
+  },
   "webCheckout": {
     "storefronts": ["US"],
     "handoffSeconds": 120

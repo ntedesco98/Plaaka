@@ -19,7 +19,19 @@ export function AuthNav() {
       Shows
     </Link>
   );
-  if (username === undefined) return <nav aria-label="Account" className="auth-nav">{shows}</nav>;
+  if (username === undefined) {
+    // Same footprint as the signed-out links while the session loads, so the header doesn't jump
+    // (layout shift). Inert and hidden from assistive tech until the real links render.
+    return (
+      <nav aria-label="Account" className="auth-nav">
+        {shows}
+        <span inert aria-hidden="true" className="auth-nav-placeholder">
+          <span>Sign in</span>
+          <span className="button primary small">Create account</span>
+        </span>
+      </nav>
+    );
+  }
   return (
     <nav aria-label="Account" className="auth-nav">
       {shows}

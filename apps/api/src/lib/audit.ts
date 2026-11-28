@@ -22,6 +22,9 @@ export type AuditEvent =
   | 'duplicate_purchase_refund_needed'
   | 'web_handoff_issued'
   | 'user_blocked'
+  | 'honeypot_hit'
+  | 'attestation_failed'
+  | 'device_attested'
   | 'report_submitted'
   | 'report_reviewed';
 

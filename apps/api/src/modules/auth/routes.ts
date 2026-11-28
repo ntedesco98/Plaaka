@@ -192,7 +192,7 @@ export async function authRoutes(app: FastifyInstance, ctx: AccountContext): Pro
   // ---- App → web handoff ("Buy on plaaka.com", ADR 0002) ---------------------------------
   // The app asks for a one-time code, opens the web page in an in-app browser sheet with the code
   // in the URL fragment (never sent to servers or logs), and the page swaps it for a web session.
-  app.post('/auth/web-handoff', { preHandler: ctx.requireAuth, config: strict(20, 15) }, async (req) => {
+  app.post('/auth/web-handoff', { preHandler: ctx.requireAuth, config: { ...strict(20, 15), attest: true } }, async (req) => {
     // App sessions only (bearer token); a browser session has no reason to mint one.
     if (!req.headers.authorization?.startsWith('Bearer ')) throw new HttpError(403, 'mobile_only', 'Only available in the Plaaka app');
     const body = webHandoffRequest.parse(req.body);

@@ -2,8 +2,9 @@ import type { ThemePreference } from '@plaaka/types';
 import type { LocationInput } from '@plaaka/validation';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View, Linking } from 'react-native';
 import { api } from '@/lib/api';
+import { forgetAttestationKey } from '@/lib/attestation';
 import { forgetChatKey } from '@/lib/chat';
 import { announce } from '@/lib/announce';
 import { fromApi, type FormErrors } from '@/lib/form';
@@ -64,6 +65,7 @@ export function SettingsScreen() {
     try {
       await api.deleteAccount(deletePassword);
       await forgetChatKey().catch(() => undefined);
+      await forgetAttestationKey().catch(() => undefined);
       setMe(null);
       announce('Your account has been deleted');
       router.replace('/');
@@ -131,6 +133,7 @@ export function SettingsScreen() {
 
       <Card>
         <Heading level={2}>Legal</Heading>
+        <Button variant="link" label="Help and contact" hint="Emails support@plaaka.com" onPress={() => Linking.openURL('mailto:support@plaaka.com')} />
         <Button variant="link" label="Privacy Policy" onPress={() => router.push('/legal/privacy')} />
         <Button variant="link" label="Terms of Service" onPress={() => router.push('/legal/terms')} />
       </Card>

@@ -23,6 +23,10 @@ import type { CatalogAdapter } from './modules/catalog/types.js';
 import { cardRoutes } from './modules/cards/routes.js';
 import { showRoutes } from './modules/shows/routes.js';
 import { attendanceRoutes } from './modules/attendance/routes.js';
+import { AbuseService, MemoryCounters, RedisCounters } from './modules/abuse/abuse.js';
+import { abusePlugin } from './modules/abuse/plugin.js';
+import type { IntegrityDecoder } from './modules/attest/google.js';
+import { AttestationService, attestationRoutes } from './modules/attest/service.js';
 import { ChatService } from './modules/inshow/chat.js';
 import { inShowRoutes } from './modules/inshow/routes.js';
 import { PostgresShowSearch } from './modules/inshow/search.js';
@@ -31,7 +35,7 @@ import { FakeCardProvider, StripeCardProvider, UnconfiguredStoreVerifier, type C
 import { CardService } from './modules/cards/service.js';
 import { ClaudeCardClassifier, UnavailableClassifier, type CardClassifier } from './modules/classifier/classifier.js';
 import { MemoryObjectStorage, type ObjectStorage } from './modules/storage/object-storage.js';
-import { makeRequireAuth } from './plugins/auth.js';
+import { ACCESS_COOKIE, makeRequireAuth } from './plugins/auth.js';
 import { securityPlugin } from './plugins/security.js';
 import { healthRoutes } from './routes/health.js';
 
@@ -51,9 +55,11 @@ export interface AppDeps {
   now?: () => Date;
   cardPayments?: CardPaymentProvider | null;
   storeVerifier?: StoreVerifier;
+  /** Tests: Apple root CA and a Play Integrity decoder. */
+  attestation?: { appleRootCaPem?: string; integrity?: IntegrityDecoder };
 }
 
-export async function buildApp({ env, business, db, mailer, storage, redis, classifier, catalogAdapters, today, now, cardPayments, storeVerifier }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp({ env, business, db, mailer, storage, redis, classifier, catalogAdapters, today, now, cardPayments, storeVerifier, attestation }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     trustProxy: env.TRUST_PROXY,
     bodyLimit: 1_048_576,
@@ -67,11 +73,19 @@ export async function buildApp({ env, business, db, mailer, storage, redis, clas
   await app.register(cors, { origin: origins, credentials: true, methods: ['GET', 'POST', 'PATCH', 'DELETE'] });
   await app.register(cookie);
   await app.register(multipart);
-  // Per-IP limits on every route, with stricter per-route limits on auth endpoints.
+  const tokens = new TokenService(env.JWT_SIGNING_KEY, env.ACCESS_TOKEN_TTL_SECONDS);
+  // Limits on every route, keyed by the signed-in account (verified token) or else the IP, with
+  // stricter per-route limits on auth endpoints. Device and raw-IP ceilings are in the abuse plugin.
   // Redis-backed in production so limits hold across API instances.
   await app.register(rateLimit, {
     max: 300,
     timeWindow: '1 minute',
+    keyGenerator: async (req) => {
+      const header = req.headers.authorization;
+      const token = header?.startsWith('Bearer ') ? header.slice(7) : req.cookies?.[ACCESS_COOKIE];
+      const claims = token ? await tokens.verifyAccess(token) : null;
+      return claims ? `u:${claims.sub}` : `ip:${req.ip}`;
+    },
     ...(redis ? { redis, nameSpace: 'plaaka-rl:' } : {}),
     errorResponseBuilder: (_req, ctx) => ({
       statusCode: 429,
@@ -114,8 +128,13 @@ export async function buildApp({ env, business, db, mailer, storage, redis, clas
   await healthRoutes(app, env.APP_VERSION);
 
   if (db) {
-    const tokens = new TokenService(env.JWT_SIGNING_KEY, env.ACCESS_TOKEN_TTL_SECONDS);
     const sessions = new SessionService(db, tokens, env.REFRESH_TOKEN_TTL_DAYS);
+    const counters = redis ? new RedisCounters(redis) : new MemoryCounters();
+    const abuse = new AbuseService({ db, business, sessions, counters, now: now ?? (() => new Date()), log: app.log });
+    await abuse.ensureCanaries();
+    app.decorate('abuse', abuse);
+    // Before any route, so its hooks cover all of them.
+    await abusePlugin(app, abuse, tokens);
     const ctx: AccountContext = {
       env,
       db,
@@ -126,6 +145,8 @@ export async function buildApp({ env, business, db, mailer, storage, redis, clas
       requireAuth: makeRequireAuth({ db, tokens, sessions, allowedOrigins: origins }),
       onAccountDeleted: [],
     };
+    const attest = new AttestationService({ db, env, counters, now: now ?? (() => new Date()), ...attestation });
+    await attestationRoutes(app, ctx, attest);
     await authRoutes(app, ctx);
     await meRoutes(app, ctx);
     const catalog = new CatalogService(
@@ -173,5 +194,6 @@ declare module 'fastify' {
     business: BusinessConfig;
     cards?: CardService;
     attendance?: AttendanceService;
+    abuse?: AbuseService;
   }
 }

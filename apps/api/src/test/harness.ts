@@ -1,3 +1,4 @@
+import type { IntegrityDecoder } from '../modules/attest/google.js';
 import { randomBytes, randomInt } from 'node:crypto';
 import { sql } from 'kysely';
 import type { InjectOptions } from 'fastify';
@@ -16,7 +17,7 @@ export const TEST_DB_URL = process.env.TEST_DATABASE_URL ?? 'postgres://plaaka:p
 export const WEB_ORIGIN = 'https://web.plaaka.test';
 
 /** Each test file gets its own Postgres schema, migrated from scratch, and dropped afterwards. */
-export async function createHarness(opts: { classifier?: CardClassifier; catalogAdapters?: CatalogAdapter[]; today?: () => string; now?: () => Date; env?: Record<string, string>; cardPayments?: CardPaymentProvider | null; storeVerifier?: StoreVerifier } = {}) {
+export async function createHarness(opts: { classifier?: CardClassifier; catalogAdapters?: CatalogAdapter[]; today?: () => string; now?: () => Date; env?: Record<string, string>; cardPayments?: CardPaymentProvider | null; storeVerifier?: StoreVerifier; attestation?: { appleRootCaPem?: string; integrity?: IntegrityDecoder } } = {}) {
   const schema = `t_${randomBytes(6).toString('hex')}`;
   const admin = createDb(TEST_DB_URL);
   await sql.raw(`create schema ${schema}`).execute(admin);
@@ -40,6 +41,7 @@ export async function createHarness(opts: { classifier?: CardClassifier; catalog
     ...(opts.now ? { now: opts.now } : {}),
     ...(opts.cardPayments !== undefined ? { cardPayments: opts.cardPayments } : {}),
     ...(opts.storeVerifier ? { storeVerifier: opts.storeVerifier } : {}),
+    ...(opts.attestation ? { attestation: opts.attestation } : {}),
   });
 
   /** Each request comes from a random IP unless one is given, so per-IP auth limits don't interfere. */

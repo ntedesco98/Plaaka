@@ -7,6 +7,8 @@ import * as m0003 from './migrations/0003_shows.js';
 import * as m0004 from './migrations/0004_checkin_payments.js';
 import * as m0005 from './migrations/0005_web_handoff.js';
 import * as m0006 from './migrations/0006_search_messaging.js';
+import * as m0007 from './migrations/0007_abuse.js';
+import * as m0008 from './migrations/0008_attestation.js';
 import type { Database } from './schema.js';
 
 export type Db = Kysely<Database>;
@@ -19,6 +21,8 @@ const migrations: Record<string, Migration> = {
   '0004_checkin_payments': m0004,
   '0005_web_handoff': m0005,
   '0006_search_messaging': m0006,
+  '0007_abuse': m0007,
+  '0008_attestation': m0008,
 };
 
 class StaticProvider implements MigrationProvider {
@@ -47,6 +51,6 @@ export async function migrateToLatest(db: Kysely<any>, schema?: string): Promise
     provider: new StaticProvider(),
     ...(schema ? { migrationTableSchema: schema } : {}),
   }).migrateToLatest();
-  for (const r of results ?? []) if (r.status === 'Error') throw new Error(`Migration ${r.migrationName} failed`);
+  for (const r of results ?? []) if (r.status === 'Error') throw new Error(`Migration ${r.migrationName} failed: ${String((error as Error | undefined)?.message ?? error)}`, { cause: error });
   if (error) throw error;
 }

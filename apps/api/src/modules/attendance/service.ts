@@ -387,7 +387,6 @@ export class AttendanceService {
       await audit(this.d.db, 'checkin_rejected', { userId, ip, meta: { showId, reason: 'mock_location' } });
       return reject('mock_location');
     }
-    if (this.d.env.ATTESTATION_REQUIRED && !fix.attestation) return reject('attestation_failed');
     if (fix.accuracyM > this.d.business.geofence.maxAccuracyMeters) return reject('low_accuracy');
     const fixAt = new Date(fix.fixAt).getTime();
     if (now.getTime() - fixAt > this.d.business.checkin.fixMaxAgeSeconds * 1000 || fixAt - now.getTime() > 30_000) return reject('stale_fix');

@@ -46,8 +46,6 @@ export const locationFix = z.object({
   /** Android reports mock-location providers; always false on iOS. */
   mocked: z.boolean(),
   platform: z.enum(['ios', 'android']),
-  /** App Attest / Play Integrity token (required from Phase 6). */
-  attestation: z.string().max(20_000).optional(),
   /** The device's App Store / Play storefront country, for which purchase options are allowed. */
   storefront: z.enum(['US', 'CA']).optional(),
 });

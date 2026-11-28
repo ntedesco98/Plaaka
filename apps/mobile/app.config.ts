@@ -20,6 +20,8 @@ const config: ExpoConfig = {
     supportsTablet: true,
     // App Transport Security stays at Apple's default: HTTPS only, no arbitrary loads.
     infoPlist: { ITSAppUsesNonExemptEncryption: true },
+    // App Attest (build prompt §15). "production" for App Store/TestFlight builds.
+    entitlements: { 'com.apple.developer.devicecheck.appattest-environment': process.env.APP_ATTEST_ENV === 'development' ? 'development' : 'production' },
   },
   android: {
     package: 'com.plaaka.app',
@@ -30,7 +32,7 @@ const config: ExpoConfig = {
       monochromeImage: './assets/android-icon-monochrome.png',
     },
     predictiveBackGestureEnabled: false,
-    // Mock-location rejection, Play Integrity and cleartext lockdown arrive with check-in (Phase 4/6).
+    // Cleartext traffic is off by default (targetSdk ≥ 28). Play Integrity: see EXPO_PUBLIC_PLAY_INTEGRITY_PROJECT_NUMBER.
   },
   plugins: [
     'expo-router',
@@ -61,6 +63,9 @@ const config: ExpoConfig = {
   extra: {
     // Public values only. Never put secrets here — they ship inside the app bundle.
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? 'https://localhost:4000',
+    playIntegrityProjectNumber: process.env.EXPO_PUBLIC_PLAY_INTEGRITY_PROJECT_NUMBER ?? '',
+    // Certificate pinning for the API host (build prompt §15): base64 SHA-256 of SPKI, comma-separated.
+    apiPins: process.env.EXPO_PUBLIC_API_PINS ?? '',
   },
   experiments: { typedRoutes: true },
 };

@@ -3,9 +3,11 @@
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
+    "@expo/app-integrity": "58.0.2",
     "@plaaka/api-client": "workspace:*",
     "@plaaka/brand": "workspace:*",
     "@plaaka/card-vision": "workspace:*",
+    "@plaaka/chat-crypto": "workspace:*",
     "@plaaka/legal": "workspace:*",
     "@plaaka/tokens": "workspace:*",
     "@plaaka/types": "workspace:*",
@@ -32,8 +34,8 @@
     "react-native": "0.88.1",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.30.1",
-    "react-native-svg": "15.16.0",
-    "@plaaka/chat-crypto": "workspace:*"
+    "react-native-ssl-public-key-pinning": "1.2.6",
+    "react-native-svg": "15.16.0"
   },
   "devDependencies": {
     "@react-native/jest-preset": "^0.88.1",

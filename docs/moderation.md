@@ -54,6 +54,28 @@ pnpm --filter @plaaka/api user:ban -- --username <name> --unban
 
 The command above lifts a ban.
 
+## Automated anti-scraper blocks
+
+Honeypot and canary hits ban the account automatically and block the IP and device for 24 hours. Bulk-scraping patterns throttle for 1 hour.
+
+```bash
+pnpm --filter @plaaka/api abuse
+```
+
+The command above shows active blocks and the last 7 days of flags.
+
+```bash
+pnpm --filter @plaaka/api abuse -- --unblock ip:203.0.113.9
+```
+
+The command above lifts a block. A false positive is most likely a shared venue IP.
+
+```bash
+pnpm --filter @plaaka/api user:ban -- --username <name> --unban
+```
+
+The command above reverses an automatic ban. Do this only after review: real apps never call the decoys.
+
 ## Guidance
 
 - **Unsafe meetups:** requests to meet outside the venue or in parking lots are a ban-level offence on a second report, or on the first if combined with payment pressure.

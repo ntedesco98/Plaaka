@@ -39,8 +39,23 @@ const envSchema = z.object({
   S3_SECRET_ACCESS_KEY: z.string().optional(),
   /** Card payments for the web pre-purchase path (ADR 0002). Unset = payments disabled (dev/test use a fake). */
   STRIPE_SECRET_KEY: z.string().optional(),
-  /** Phase 6: require App Attest / Play Integrity on check-in. */
-  ATTESTATION_REQUIRED: bool.default(false),
+  /**
+   * Require App Attest (iOS) / Play Integrity (Android) on sensitive API calls (build prompt §15).
+   * Defaults on in production; dev and test builds can't attest.
+   */
+  ATTESTATION_REQUIRED: bool.optional(),
+  /** Apple Developer Team ID and bundle id: the App Attest relying party is "TEAMID.bundleId". */
+  APPLE_TEAM_ID: z.string().regex(/^[A-Z0-9]{10}$/).optional(),
+  IOS_BUNDLE_ID: z.string().default('com.plaaka.app'),
+  /** Path to Apple's App Attestation Root CA (PEM), downloaded from apple.com/certificateauthority. */
+  APP_ATTEST_ROOT_CA_PATH: z.string().optional(),
+  /** Accept development-environment App Attest keys (TestFlight/dev builds). Off for App Store builds. */
+  APP_ATTEST_ALLOW_DEVELOPMENT: bool.default(false),
+  ANDROID_PACKAGE_NAME: z.string().default('com.plaaka.app'),
+  /** Google service account JSON (inline) with the Play Integrity API enabled, for decodeIntegrityToken. */
+  PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON: z.string().optional(),
+  /** Require a Play-licensed install (appLicensingVerdict LICENSED). */
+  PLAY_INTEGRITY_REQUIRE_LICENSED: bool.default(true),
   /** Self-hosted Nominatim (the public instance is refused; ADR 0006). Unset = only sources with coordinates import. */
   GEOCODER_URL: z.string().url().optional(),
   /** Overpass endpoint for venue footprints (self-hosted or paid for production). Unset = circular zones. */
@@ -80,11 +95,22 @@ const businessSchema = z.object({
   storeProducts: z.object({ US: z.string(), CA: z.string() }),
   prepayConsentVersion: z.string(),
   /** "Buy on plaaka.com" from the app (ADR 0002): store countries where it is offered, and handoff lifetime. */
+  /** Anti-scraper (build prompt §15). Thresholds are per subject (user when signed in, else IP). */
+  abuse: z.object({
+    honeypotBlockHours: z.number().positive(),
+    banUsersOnHoneypot: z.boolean(),
+    canaryShows: z.number().int().min(1).max(50),
+    enumeration: z.object({ windowMinutes: z.number().positive(), max404s: z.number().int().positive() }),
+    volume: z.object({ windowMinutes: z.number().positive(), maxShowViews: z.number().int().positive(), maxSearches: z.number().int().positive() }),
+    throttleMinutes: z.number().positive(),
+    perDevicePerMinute: z.number().int().positive(),
+    perIpPerMinute: z.number().int().positive(),
+  }),
   webCheckout: z.object({ storefronts: z.array(z.enum(['US', 'CA'])), handoffSeconds: z.number().int().min(30).max(600) }),
   showImport: z.object({ dedupeRadiusMeters: z.number().positive(), nameSimilarity: z.number().min(0).max(1), logoSizePx: z.number().int().positive() }),
 });
 
-export type Env = z.infer<typeof envSchema> & { FORCE_HTTPS: boolean };
+export type Env = Omit<z.infer<typeof envSchema>, 'ATTESTATION_REQUIRED'> & { FORCE_HTTPS: boolean; ATTESTATION_REQUIRED: boolean };
 export type BusinessConfig = z.infer<typeof businessSchema>;
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
@@ -92,11 +118,19 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (!parsed.success) {
     throw new Error(`Invalid environment:\n${z.prettifyError(parsed.error)}`);
   }
-  const env = { ...parsed.data, FORCE_HTTPS: parsed.data.FORCE_HTTPS ?? parsed.data.NODE_ENV === 'production' };
+  const prod = parsed.data.NODE_ENV === 'production';
+  const env = { ...parsed.data, FORCE_HTTPS: parsed.data.FORCE_HTTPS ?? prod, ATTESTATION_REQUIRED: parsed.data.ATTESTATION_REQUIRED ?? prod };
   if (env.NODE_ENV === 'production') {
     const required = ['DATABASE_URL', 'REDIS_URL', 'JWT_SIGNING_KEY', 'SMTP_URL', 'ANTHROPIC_API_KEY'] as const;
     const missing: string[] = required.filter((k) => !env[k]);
     if (env.STORAGE_DRIVER !== 's3') missing.push('STORAGE_DRIVER=s3');
+    if (!env.FORCE_HTTPS) missing.push('FORCE_HTTPS=true');
+    // Attestation can only be turned off in production explicitly (ATTESTATION_REQUIRED=false).
+    if (env.ATTESTATION_REQUIRED) {
+      if (!env.APPLE_TEAM_ID) missing.push('APPLE_TEAM_ID');
+      if (!env.APP_ATTEST_ROOT_CA_PATH) missing.push('APP_ATTEST_ROOT_CA_PATH');
+      if (!env.PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON) missing.push('PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON');
+    }
     if (missing.length) throw new Error(`Invalid environment:\nMissing in production: ${missing.join(', ')}`);
   }
   return env;

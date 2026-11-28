@@ -56,6 +56,8 @@ export function ShowsCalendar() {
     <div className="stack">
       <h1>Card shows</h1>
 
+      {/* Always rendered with a reserved height, so the calendar doesn't jump when data arrives (CLS). */}
+      <div className="location-slot">
       {data ? (
         data.mode === 'nearby' ? (
           <div className="location-bar">
@@ -79,6 +81,7 @@ export function ShowsCalendar() {
           </p>
         )
       ) : null}
+      </div>
 
       <nav aria-label="Choose week" className="week-nav">
         <button type="button" className="button secondary" onClick={() => go(prev)} aria-label={`Previous week, ${formatDateRange(prev, addDaysIso(prev, 6))}`}>

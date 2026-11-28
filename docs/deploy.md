@@ -43,9 +43,27 @@ Required environment variables (see `.env.example` for the full list):
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | |
 | `SMTP_URL`, `MAIL_FROM`, `SUPPORT_INBOX_EMAIL` | Reports are emailed to `SUPPORT_INBOX_EMAIL`. |
 
+App attestation (required by default in production; see ADR 0008):
+
+| Name | Purpose |
+|---|---|
+| `APPLE_TEAM_ID` | 10-character Team ID. The App Attest relying party is `TEAMID.com.plaaka.app`. |
+| `APP_ATTEST_ROOT_CA_PATH` | Apple App Attestation Root CA (PEM), downloaded from apple.com/certificateauthority. Check its fingerprint before use. |
+| `PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON` | Service account with the Play Integrity API. Allow outbound `playintegrity.googleapis.com` and `oauth2.googleapis.com`. |
+| `ATTESTATION_REQUIRED=false` | Only for a staging API used with dev builds. |
+
+**Certificate pins for the apps** (`EXPO_PUBLIC_API_PINS`, at least two):
+
+```bash
+openssl s_client -connect api.plaaka.com:443 -servername api.plaaka.com </dev/null 2>/dev/null | openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64
+```
+
+Pin the current key and a backup key pair that you keep offline, and rotate the certificate onto the backup key before the current one changes. Pinned apps can't connect if every pin is wrong.
+
 Then:
 1. Run `pnpm --filter @plaaka/api db:migrate` once per deploy.
 2. Health check: `GET /health`.
+3. Verify: `node scripts/verify-production.mjs https://plaaka.com https://api.plaaka.com`.
 
 ## 3. Mobile apps
 
