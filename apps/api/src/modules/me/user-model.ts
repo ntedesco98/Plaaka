@@ -31,6 +31,20 @@ export function locationColumns(loc: LocationInput | null) {
   };
 }
 
+/**
+ * Like locationColumns, but when only a ZIP/postal code is given, fills the coarse point from
+ * postal centroids so "shows near me" works (no external geocoding call).
+ */
+export async function resolveLocationColumns(db: Db, loc: LocationInput | null) {
+  const cols = locationColumns(loc);
+  if (loc && !loc.coords && loc.postalCode) {
+    const { lookupPostal } = await import('../geo/postal.js');
+    const p = await lookupPostal(db, loc.postalCode);
+    if (p) cols.location_point = sql<string>`ST_SetSRID(ST_MakePoint(${p.lng}, ${p.lat}), 4326)::geography` as unknown as string;
+  }
+  return cols;
+}
+
 export async function loadMe(db: Db, userId: string): Promise<MeResponse | null> {
   const u = await db
     .selectFrom('users')

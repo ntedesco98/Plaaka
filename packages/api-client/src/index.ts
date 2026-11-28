@@ -4,6 +4,9 @@ import {
   apiErrorBody,
   availabilityResponse,
   cardListResponse,
+  showDetail,
+  showsWeekResponse,
+  type ShowsQuery,
   cardResponse,
   healthResponse,
   meResponse,
@@ -174,6 +177,15 @@ export function createApiClient(opts: ApiClientOptions) {
       await request('POST', '/me/password', null, { currentPassword, newPassword });
       if (opts.auth.mode === 'bearer') await opts.auth.tokenStore.set(null);
     },
+    listShows: (q: Partial<ShowsQuery> = {}) => {
+      const params = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]));
+      // Sends the session if there is one, so the saved location is used; works signed out too.
+      return request('GET', `/shows${params.size ? `?${params}` : ''}`, showsWeekResponse, undefined, { retry: false });
+    },
+    getShow: (id: string) => request('GET', `/shows/${encodeURIComponent(id)}`, showDetail, undefined, { retry: false }),
+    requestShowCorrection: (id: string, b: { kind: 'correction' | 'removal'; message: string; email?: string }) =>
+      request('POST', `/shows/${encodeURIComponent(id)}/corrections`, acceptedResponse, b, { auth: false, retry: false }),
+
     /** Upload a card's front and back photos. `form` must contain `front` and `back` file parts. */
     uploadCard: (form: FormData): Promise<CardResponse> => request('POST', '/cards', cardResponse, form),
     listCards: (q: Partial<CardListQuery> = {}) => {

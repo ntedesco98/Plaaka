@@ -107,7 +107,108 @@ export interface CardsTable {
   updated_at: Generated<Date>;
 }
 
+type Json<T = Record<string, unknown>> = ColumnType<T, string | undefined, string>;
+type Geo = ColumnType<string, string, string>;
+
+export interface ShowsTable {
+  id: string;
+  name: string;
+  status: Generated<'scheduled' | 'postponed' | 'cancelled'>;
+  country: 'US' | 'CA';
+  timezone: string;
+  venue_name: string;
+  address_line: string | null;
+  city: string;
+  region: string;
+  postal_code: string | null;
+  venue_point: Geo;
+  footprint: ColumnType<string | null, string | null | undefined, string | null>;
+  zone: Geo;
+  zone_source: 'footprint' | 'circle';
+  website: string | null;
+  logo_key: string | null;
+  logo_placeholder: Generated<boolean>;
+  is_major: Generated<boolean>;
+  vendor_count: number | null;
+  first_day: ColumnType<string, string, string>;
+  last_day: ColumnType<string, string, string>;
+  field_sources: Json<Record<string, string>>;
+  hidden: Generated<boolean>;
+  is_canary: Generated<boolean>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+export interface ShowDaysTable {
+  show_id: string;
+  day: ColumnType<string, string, string>;
+  opens_at: string | null;
+  closes_at: string | null;
+}
+
+export interface ShowSourcesTable {
+  id: string;
+  show_id: string;
+  source: string;
+  source_key: string;
+  raw: Json;
+  first_seen: Generated<Date>;
+  last_seen: ColumnType<Date, Date | undefined, Date>;
+}
+
+export interface ShowRegistrationsTable {
+  id: string;
+  user_id: string;
+  show_id: string;
+  created_at: Generated<Date>;
+}
+
+export interface NotificationsTable {
+  id: string;
+  user_id: string;
+  show_id: string | null;
+  kind: string;
+  message: string;
+  read_at: Date | null;
+  created_at: Generated<Date>;
+}
+
+export interface ShowCorrectionRequestsTable {
+  id: string;
+  show_id: string;
+  user_id: string | null;
+  kind: 'correction' | 'removal';
+  message: string;
+  contact_email: string | null;
+  status: Generated<string>;
+  created_at: Generated<Date>;
+}
+
+export interface ImportRunsTable {
+  id: string;
+  started_at: Generated<Date>;
+  finished_at: Date | null;
+  stats: Json;
+  error: string | null;
+}
+
+export interface PostalCentroidsTable {
+  country: string;
+  code: string;
+  place: string | null;
+  region: string | null;
+  point: Geo;
+}
+
 export interface Database {
+  shows: ShowsTable;
+  show_days: ShowDaysTable;
+  show_sources: ShowSourcesTable;
+  show_registrations: ShowRegistrationsTable;
+  notifications: NotificationsTable;
+  show_correction_requests: ShowCorrectionRequestsTable;
+  import_runs: ImportRunsTable;
+  postal_centroids: PostalCentroidsTable;
   catalog_cards: CatalogCardsTable;
   cards: CardsTable;
   users: UsersTable;

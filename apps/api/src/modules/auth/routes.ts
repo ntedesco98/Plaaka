@@ -15,7 +15,7 @@ import { HttpError } from '../../lib/errors.js';
 import { uuidv7 } from '../../lib/uuidv7.js';
 import { ACCESS_COOKIE, REFRESH_COOKIE, assertSameOrigin } from '../../plugins/auth.js';
 import { templates } from '../mail/templates.js';
-import { loadMe, locationColumns } from '../me/user-model.js';
+import { loadMe, resolveLocationColumns } from '../me/user-model.js';
 import type { AccountContext } from './context.js';
 import { burnPasswordCheck, hashPassword, verifyPassword } from './password.js';
 import type { IssuedSession } from './sessions.js';
@@ -106,7 +106,7 @@ export async function authRoutes(app: FastifyInstance, ctx: AccountContext): Pro
           age_confirmed_at: now,
           terms_accepted_at: now,
           terms_version: body.termsVersion,
-          ...locationColumns(body.location ?? null),
+          ...(await resolveLocationColumns(db, body.location ?? null)),
           ban_reason: null,
           banned_at: null,
           email_verified_at: null,

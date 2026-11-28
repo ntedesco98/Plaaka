@@ -17,8 +17,8 @@ export default function HomePage() {
         <Link href="/signup" className="button primary">
           Create your free account
         </Link>
-        <Link href="/login" className="button secondary">
-          Sign in
+        <Link href="/shows" className="button secondary">
+          Find card shows
         </Link>
       </p>
       <section aria-labelledby="how-heading">

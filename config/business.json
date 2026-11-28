@@ -20,5 +20,14 @@
     "maxPlausibleSpeedKmh": 900
   },
   "catalogMatchConfidenceThreshold": 0.85,
-  "maxCardUploadsPerDay": 300
+  "maxCardUploadsPerDay": 300,
+  "majorShow": {
+    "minDays": 2,
+    "minVendors": 100
+  },
+  "showImport": {
+    "dedupeRadiusMeters": 500,
+    "nameSimilarity": 0.45,
+    "logoSizePx": 256
+  }
 }

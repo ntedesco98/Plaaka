@@ -1,6 +1,6 @@
 # Plaaka 2.0 — Progress
 
-## Current status: Phase 2 complete except one live check, which needs an Anthropic API key (see below). ⏸ Waiting for owner approval before Phase 3.
+## Current status: Phase 3 complete. Real show data needs your decision on sources (see below). ⏸ Waiting for owner approval before Phase 4.
 
 ### Owner decisions log
 | Date | Decision |
@@ -8,6 +8,67 @@
 | 2026-11-27 | Phase 0 approved. |
 | 2026-11-27 | Payments: **hybrid model** (web pre-purchase charged on verified entry; in-app purchase fallback; US-only "buy on web" link). See ADR 0002. |
 | 2026-11-28 | Phase 1 approved. |
+| 2026-11-28 | Phase 2 approved. |
+
+---
+
+## Phase 3 — Show database and calendar
+
+### Delivered
+- **Importer framework (API):**
+  - Polite fetcher: obeys robots.txt (RFC 9309 matching, Crawl-delay), treats bot challenges as "keep out", HTTPS only, at least 2 s per host, identified User-Agent.
+  - Sources: organizer **iCal feeds**, organizer pages with **schema.org Event** markup, and a **curated CSV**.
+  - **Cross-source de-duplication** (overlapping dates + same venue or city + similar name), field-by-field merge by source priority, with **provenance** stored per field.
+  - Offline time-zone lookup per venue.
+  - Logo download (robots-checked, resized to 256 px) or a generated initials placeholder.
+  - Major-show flag (≥2 days or ≥100 vendors; config).
+  - **Change detection** (dates, hours, venue, cancelled or postponed) → in-app notification + email to registered users.
+  - Redis-locked scheduler (every 24 h by default), CLI `import:shows`, and an import-run log.
+- **PostGIS zones:** the venue footprint (an OpenStreetMap building polygon, when a footprint provider is configured) buffered by **0.25 mi**, or a 0.25 mi circle. Stored as geometry and ready for Phase 4 check-in.
+- **Recommendations API:** weekly window (Sunday to Saturday). With a location (from the request or the user's saved one, including ZIP-only via postal centroids): within 100 mi / 160 km by default (adjustable), sorted by distance then date. With no location: major shows across the USA and Canada.
+- **Show detail:**
+  - Logo, dates and hours labelled with the show's time zone, venue, and a click-to-load map plus Apple/Google/OSM links.
+  - **Price by the show's country** ($4.99 USD / $6.99 CAD, from config) and the registered-attendee count.
+  - A Register button, disabled until Phase 4.
+  - **"Request a correction or removal"**: stored and emailed to the support inbox. Hidden and canary shows never appear.
+- **Web:** weekly calendar of seven day sections with headings, prev/next buttons that name their target week, swipe, "This week", a **list view** toggle (in the URL), a distance selector, and announcements when the week changes.
+- **Mobile:** the same, plus an **adjustable** week title (screen-reader swipe up/down changes the week), horizontal swipe, show detail with "Open in Maps", and the correction form.
+- **Postal centroids:** loader for GeoNames ZIP/postal data, so ZIP-only locations get a coarse point without calling a geocoder.
+
+### Acceptance checks
+
+| Check | Result | Evidence |
+|---|---|---|
+| Shows from multiple sources merge into one record | ✅ | `importer.test.ts`: the same show from an **iCal feed**, a **JSON-LD page** and a **curated CSV** (different names, street formats and fields) becomes **one** show. All three sources are linked, field provenance is recorded, hours come from the iCal feed and name/vendors from the curated row. Nearby different shows stay separate. Re-runs are idempotent. |
+| A user with no location sees major shows | ✅ | API test (`shows.test.ts`) plus the live browser walkthrough: signed out, only major shows across the USA and Canada are listed, with an explanation and a link to add a location. |
+| The calendar can be fully operated with a screen reader | ✅ web / ✅ automated + ⚠️ manual on device (mobile) | `apps/web/e2e/shows-walkthrough.mjs` (CI, real API): keyboard only. Week changes are announced, day headings are present, list view works, a show opens, Back keeps the state, and axe is clean in light and dark. Mobile: the adjustable week, headings and spoken show descriptions are tested; the real VoiceOver/TalkBack pass is scripted in `docs/accessibility-testing.md` → Phase 3. |
+
+Also tested: change and cancellation notifications reach registered users in-app and by email; 0.25-mile zone geometry (circle and footprint); per-show time zones; price by country; corrections; hidden and canary shows filtered out.
+
+**Tests: 239 passing** (api 90, web 40, mobile 21, validation 16, card-vision 14, tokens 45, plus the rest). There are three browser walkthroughs in CI. Lint and typecheck are clean. The secret scan covered 172 client files and found no AI, geocoding or catalog code in any client bundle.
+
+### Important findings
+- **No public show-listing site we checked allows automated import.** TCDB serves a Cloudflare bot challenge; CardBiz.ca's robots.txt disallows all crawlers; PregradeCards' and PrismGuard's terms forbid bots or reuse without permission. **No scraper was built.** Details: ADR 0006.
+- **Public OpenStreetMap services can't be built in.** Nominatim's policy forbids use in generated apps and limits rates; Overpass asks commercial users to self-host. Both are pluggable and off by default. The calendar runs on **fictional DEMO data** in development (`config/show-sources.dev.json`, never deployed).
+- The live Overpass test query failed at this environment's proxy, so footprint parsing is tested with an Overpass-format fixture.
+
+### Bugs found and fixed
+- Postgres `date` values came back as JS Dates (a UTC midnight shift risk for local show days). They're now kept as `YYYY-MM-DD` strings.
+- A robots.txt URL answering with a 403 bot challenge was treated as "allowed". It's now treated as "keep out".
+- Distances under 1 mile read "0 mi away". They now read "under 1 mi away".
+
+### Assumptions (Phase 3)
+1. Weeks run Sunday to Saturday (the US/Canadian convention).
+2. Cancelled and postponed shows stay listed, clearly marked, until their dates pass.
+3. A show that disappears from a source is **not** auto-cancelled; only an explicit cancellation counts.
+4. `show_registrations` is minimal for now (counts and notifications); Phase 4 extends it.
+5. Correction and removal requests are reviewed by hand (there's no admin dashboard yet); "removal" sets `hidden`.
+
+### Decisions needed from the owner
+1. **Show data sources:** approach organizers for iCal/JSON-LD feeds, and/or ask PregradeCards or PrismGuard for permission. Until then there is no real show data.
+2. **Geocoder:** a licensed provider or a self-hosted Nominatim.
+3. **Footprints:** self-hosted Overpass or an OSM extract, or 0.25-mile circles only at launch.
+4. **GeoNames postal data:** OK to use (CC BY 4.0, credit required)?
 
 ---
 

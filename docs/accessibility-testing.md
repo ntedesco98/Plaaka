@@ -79,6 +79,17 @@ Same steps as iOS. Radios read as "Selected/Not selected, System, radio button".
 8. Completion form: missing fields come first with the hint "Needed to identify this card". "Is it one of these?" buttons fill the fields. Saving announces the result.
 9. Portfolio: each card reads as its full description (e.g. "2018 Topps Chrome Shohei Ohtani #150 Refractor, PSA 10, asking $450"), plus ", Needs details" when incomplete. Filters announce the new result count.
 
+### Phase 3: show calendar
+
+**Automated:**
+- `apps/web/e2e/shows-walkthrough.mjs` (CI, real API with DEMO data). **Keyboard only:** next week (announced, e.g. "Dec 6–12, 2026: 2 shows"), seven day headings, nearest-first order, switching to list view with arrow keys, opening a show, the map on request, and Back returning to the same week and view. axe passes on every screen in light and dark. Signed out, only major shows appear. Accessibility tree: `docs/accessibility/web-shows-walkthrough.md`.
+- `apps/mobile/src/__tests__/phase3.test.tsx`: days are headings; each show is one button with a full spoken description; the week title is **adjustable** (VoiceOver/TalkBack swipe up/down changes the week and announces it); list view.
+
+**Manual (real devices):**
+1. **VoiceOver/TalkBack:** Card shows → swipe to "Week of Nov 29 – Dec 5, 2026, adjustable". Swipe up and you hear the new week and its show count. Use the rotor or headings to jump between days. Each show reads as name, status, hours, city, distance.
+2. Double-tap a show. The detail screen reads the logo name, dates and hours "local to the show", venue, price, attendee count and the register state. "Open in Maps" opens the maps app.
+3. **Web with NVDA and VoiceOver:** the headings list shows "Card shows", the week (h2), then seven days (h3). The view radio group reads "View, Calendar, radio, checked". The week buttons say which week they go to.
+4. At 200% font size and 400% zoom, the seven-day grid becomes a single column without horizontal scrolling.
+
 ### Later phases
-- Phase 3: calendar operated entirely by screen reader, plus the list-view alternative.
 - Phase 4/5: announcements "You're checked in to [Show]", "You've left the show zone — messaging is paused", payment results, and search result counts.

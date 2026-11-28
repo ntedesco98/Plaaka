@@ -15,7 +15,7 @@ export const TEST_DB_URL = process.env.TEST_DATABASE_URL ?? 'postgres://plaaka:p
 export const WEB_ORIGIN = 'https://web.plaaka.test';
 
 /** Each test file gets its own Postgres schema, migrated from scratch, and dropped afterwards. */
-export async function createHarness(opts: { classifier?: CardClassifier; catalogAdapters?: CatalogAdapter[] } = {}) {
+export async function createHarness(opts: { classifier?: CardClassifier; catalogAdapters?: CatalogAdapter[]; today?: () => string; env?: Record<string, string> } = {}) {
   const schema = `t_${randomBytes(6).toString('hex')}`;
   const admin = createDb(TEST_DB_URL);
   await sql.raw(`create schema ${schema}`).execute(admin);
@@ -25,7 +25,7 @@ export async function createHarness(opts: { classifier?: CardClassifier; catalog
   await migrateToLatest(db, schema);
   const mailer = new MemoryMailer();
   const storage = new MemoryObjectStorage();
-  const env = loadEnv({ NODE_ENV: 'test', CORS_ORIGINS: WEB_ORIGIN, PUBLIC_WEB_ORIGIN: WEB_ORIGIN });
+  const env = loadEnv({ NODE_ENV: 'test', CORS_ORIGINS: WEB_ORIGIN, PUBLIC_WEB_ORIGIN: WEB_ORIGIN, ...opts.env });
   const app = await buildApp({
     env,
     business: loadBusinessConfig(env.BUSINESS_CONFIG_PATH),
@@ -35,6 +35,7 @@ export async function createHarness(opts: { classifier?: CardClassifier; catalog
     // Tests never call the network: the mock catalog and a scripted classifier by default.
     catalogAdapters: opts.catalogAdapters ?? [new MockCatalogAdapter()],
     classifier: opts.classifier ?? new UnavailableClassifier(),
+    ...(opts.today ? { today: opts.today } : {}),
   });
 
   /** Each request comes from a random IP unless one is given, so per-IP auth limits don't interfere. */
@@ -81,7 +82,7 @@ export async function createHarness(opts: { classifier?: CardClassifier; catalog
     return res.json() as { accessToken: string; refreshToken: string; user: { id: string } };
   }
 
-  return { app, db, mailer, storage, req, close, schema, tokenFromEmail, signupVerified, loginMobile };
+  return { app, db, mailer, storage, req, close, schema, tokenFromEmail, signupVerified, loginMobile, env };
 }
 
 export type Harness = Awaited<ReturnType<typeof createHarness>>;

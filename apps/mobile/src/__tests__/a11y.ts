@@ -12,7 +12,8 @@ type Node = TestInstance | string;
  */
 export function a11yAudit(container: TestInstance): string[] {
   const problems: string[] = [];
-  const isPressable = (n: TestInstance) => typeof n.props.onClick === 'function' || typeof n.props.onResponderRelease === 'function';
+  // Scroll containers carry gesture responders (e.g. swipe between weeks) but aren't tappable controls.
+  const isPressable = (n: TestInstance) => !/ScrollView/.test(n.type) && (typeof n.props.onClick === 'function' || typeof n.props.onResponderRelease === 'function');
   const isInput = (n: TestInstance) => typeof n.props.onChangeText === 'function' || /TextInput/.test(n.type);
   for (const n of container.queryAll((i) => isInput(i) || isPressable(i))) {
     const label = n.props.accessibilityLabel as string | undefined;

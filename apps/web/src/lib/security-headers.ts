@@ -25,7 +25,8 @@ export function buildCsp(nonce: string, opts: { dev: boolean; apiOrigin: string;
     'img-src': ["'self'", 'blob:', 'data:', opts.apiOrigin],
     'font-src': ["'self'"],
     'connect-src': ["'self'", opts.apiOrigin],
-    'frame-src': ['https://js.stripe.com'],
+    // Stripe (Phase 4) and the click-to-load OpenStreetMap venue map.
+    'frame-src': ['https://js.stripe.com', 'https://www.openstreetmap.org'],
     'object-src': ["'none'"],
     'base-uri': ["'self'"],
     'form-action': ["'self'"],

@@ -14,9 +14,15 @@ export function AuthNav() {
       .then((m) => setUsername(m.username))
       .catch(() => setUsername(null));
   }, [pathname]);
-  if (username === undefined) return <nav aria-label="Account" className="auth-nav" />;
+  const shows = (
+    <Link href="/shows" aria-current={pathname.startsWith('/shows') ? 'page' : undefined}>
+      Shows
+    </Link>
+  );
+  if (username === undefined) return <nav aria-label="Account" className="auth-nav">{shows}</nav>;
   return (
     <nav aria-label="Account" className="auth-nav">
+      {shows}
       {username ? (
         <>
         <Link href="/cards" aria-current={pathname.startsWith('/cards') ? 'page' : undefined}>

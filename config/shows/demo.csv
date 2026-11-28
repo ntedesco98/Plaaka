@@ -1,0 +1,11 @@
+source_key,name,start_date,end_date,opens,closes,venue_name,address,city,region,postal_code,country,lat,lng,vendor_count,website
+demo-1,DEMO Lone Star Card Expo,2026-12-05,2026-12-07,09:00,17:00,DEMO Expo Hall,650 S Griffin St,Dallas,TX,75202,US,32.7745,-96.8017,220,
+demo-2,DEMO Fort Worth Sunday Card Show,2026-12-06,2026-12-06,10:00,15:00,DEMO Community Center,,Fort Worth,TX,,US,32.7555,-97.3308,40,
+demo-3,DEMO Rosemont Sports Spectacular,2026-12-19,2026-12-21,10:00,18:00,DEMO Convention Center,5555 N River Rd,Rosemont,IL,60018,US,41.9786,-87.8618,400,
+demo-4,DEMO Toronto Card & Memorabilia Expo,2026-12-12,2026-12-14,10:00,18:00,DEMO Exhibition Place,100 Princes' Blvd,Toronto,ON,M6K 3C3,CA,43.6332,-79.4185,300,
+demo-5,DEMO Mississauga Card Show,2026-12-13,2026-12-13,09:30,14:00,DEMO Legion Hall,,Mississauga,ON,,CA,43.589,-79.6441,35,
+demo-6,DEMO Vancouver TCG Weekend,2026-12-26,2026-12-27,10:00,17:00,DEMO Convention Centre,1055 Canada Pl,Vancouver,BC,V6C 0C3,CA,49.2888,-123.1167,150,
+demo-7,DEMO Phoenix Desert Card Show,2026-11-29,2026-11-29,09:00,15:00,DEMO Fairgrounds Building,,Phoenix,AZ,,US,33.4734,-112.0919,60,
+demo-8,DEMO Edison Super Show,2027-01-02,2027-01-04,09:00,17:00,DEMO Expo Center,97 Sunfield Ave,Edison,NJ,08837,US,40.513,-74.3576,350,
+demo-9,DEMO Atlanta Card Show,2027-01-09,2027-01-09,10:00,16:00,DEMO Hotel Ballroom,,Atlanta,GA,,US,33.749,-84.388,80,
+demo-10,DEMO Montreal Salon des Cartes,2027-01-16,2027-01-17,10:00,17:00,DEMO Centre,,Montreal,QC,,CA,45.5019,-73.5674,120,

@@ -85,6 +85,8 @@ jobs:
           NEXT_PUBLIC_API_URL: http://localhost:4100
           NEXT_TELEMETRY_DISABLED: '1'
       - run: node apps/api/dist/db/migrate.js
+      - name: Import the fictional DEMO shows
+        run: STORAGE_DRIVER=fs STORAGE_FS_ROOT=/tmp/objects node apps/api/dist/scripts/import-shows.js config/show-sources.dev.json
       - name: Start API and web
         run: |
           (cd apps/api && STORAGE_DRIVER=fs STORAGE_FS_ROOT=/tmp/objects PORT=4100 CORS_ORIGINS=http://localhost:3100 PUBLIC_WEB_ORIGIN=http://localhost:3100 node dist/server.js > /tmp/api.log 2>&1 &)
@@ -93,6 +95,11 @@ jobs:
       - run: node apps/web/e2e/signup-walkthrough.mjs
         env:
           WEB_URL: http://localhost:3100
+          MAIL_LOG: /tmp/api.log
+      - run: node apps/web/e2e/shows-walkthrough.mjs
+        env:
+          WEB_URL: http://localhost:3100
+          API_URL: http://localhost:4100
           MAIL_LOG: /tmp/api.log
       - run: node apps/web/e2e/portfolio-walkthrough.mjs
         env:

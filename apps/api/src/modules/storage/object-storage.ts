@@ -16,7 +16,7 @@ export const userPrefix = (userId: string) => `users/${userId}/`;
 export const cardPrefix = (userId: string, cardId: string) => `users/${userId}/cards/${cardId}/`;
 
 function assertSafeKey(key: string) {
-  if (!/^users\/[0-9a-f-]{36}\/[a-z0-9/_.-]+$/i.test(key) || key.includes('..')) throw new Error(`Unsafe storage key: ${key}`);
+  if (!/^(users|shows)\/[0-9a-f-]{36}\/[a-z0-9/_.-]+$/i.test(key) || key.includes('..')) throw new Error(`Unsafe storage key: ${key}`);
 }
 
 /** Tests. */

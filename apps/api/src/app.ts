@@ -21,6 +21,7 @@ import { YgoprodeckAdapter } from './modules/catalog/adapters/ygoprodeck.js';
 import { CatalogService } from './modules/catalog/service.js';
 import type { CatalogAdapter } from './modules/catalog/types.js';
 import { cardRoutes } from './modules/cards/routes.js';
+import { showRoutes } from './modules/shows/routes.js';
 import { CardService } from './modules/cards/service.js';
 import { ClaudeCardClassifier, UnavailableClassifier, type CardClassifier } from './modules/classifier/classifier.js';
 import { MemoryObjectStorage, type ObjectStorage } from './modules/storage/object-storage.js';
@@ -38,9 +39,11 @@ export interface AppDeps {
   redis?: Redis;
   classifier?: CardClassifier;
   catalogAdapters?: CatalogAdapter[];
+  /** Tests: pin "today" for the weekly calendar. */
+  today?: () => string;
 }
 
-export async function buildApp({ env, business, db, mailer, storage, redis, classifier, catalogAdapters }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp({ env, business, db, mailer, storage, redis, classifier, catalogAdapters, today }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     trustProxy: env.TRUST_PROXY,
     bodyLimit: 1_048_576,
@@ -129,6 +132,7 @@ export async function buildApp({ env, business, db, mailer, storage, redis, clas
     });
     app.decorate('cards', cards);
     await cardRoutes(app, ctx, cards);
+    await showRoutes(app, ctx, today);
   }
   return app;
 }

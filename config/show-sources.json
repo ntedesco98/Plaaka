@@ -1,0 +1,6 @@
+{
+  "//": "Production show sources. Add a source only after confirming robots.txt allows it AND its terms allow automated use, or written permission is on file (record it in `permission`). See docs/adr/0006-show-data.md.",
+  "ics": [],
+  "jsonld": [],
+  "csv": []
+}

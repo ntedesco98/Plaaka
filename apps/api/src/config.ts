@@ -37,6 +37,14 @@ const envSchema = z.object({
   S3_BUCKET: z.string().default('plaaka-images'),
   S3_ACCESS_KEY_ID: z.string().optional(),
   S3_SECRET_ACCESS_KEY: z.string().optional(),
+  /** Self-hosted Nominatim (the public instance is refused; ADR 0006). Unset = only sources with coordinates import. */
+  GEOCODER_URL: z.string().url().optional(),
+  /** Overpass endpoint for venue footprints (self-hosted or paid for production). Unset = circular zones. */
+  OVERPASS_URL: z.string().url().optional(),
+  SHOW_SOURCES_FILE: z.string().default(new URL('../../../config/show-sources.json', import.meta.url).pathname),
+  /** Run the scheduled show import in this process. */
+  RUN_SHOW_IMPORTS: bool.default(false),
+  SHOW_IMPORT_EVERY_HOURS: z.coerce.number().int().min(1).max(48).default(24),
   REDIS_URL: z.string().url().optional(),
   BUSINESS_CONFIG_PATH: z.string().default(new URL('../../../config/business.json', import.meta.url).pathname),
 });
@@ -56,6 +64,8 @@ const businessSchema = z.object({
   }),
   catalogMatchConfidenceThreshold: z.number().min(0).max(1),
   maxCardUploadsPerDay: z.number().int().positive(),
+  majorShow: z.object({ minDays: z.number().int().positive(), minVendors: z.number().int().positive() }),
+  showImport: z.object({ dedupeRadiusMeters: z.number().positive(), nameSimilarity: z.number().min(0).max(1), logoSizePx: z.number().int().positive() }),
 });
 
 export type Env = z.infer<typeof envSchema> & { FORCE_HTTPS: boolean };

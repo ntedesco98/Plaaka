@@ -11,7 +11,9 @@
     "lint": "eslint src",
     "test": "vitest run",
     "db:migrate": "tsx src/db/migrate.ts",
-    "user:ban": "tsx src/scripts/ban-user.ts"
+    "user:ban": "tsx src/scripts/ban-user.ts",
+    "import:shows": "tsx src/scripts/import-shows.ts",
+    "postal:load": "tsx src/scripts/load-postal.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
@@ -22,13 +24,16 @@
     "@fastify/multipart": "^10.1.9",
     "@fastify/rate-limit": "^10.3.0",
     "@node-rs/argon2": "^2.2.2",
+    "@photostructure/tz-lookup": "^11.8.0",
     "@plaaka/legal": "workspace:*",
     "@plaaka/types": "workspace:*",
     "@plaaka/validation": "workspace:*",
+    "csv-parse": "^7.0.3",
     "fastify": "^5.12.8",
     "ioredis": "^6.1.0",
     "jose": "^6.2.18",
     "kysely": "^0.29.9",
+    "node-ical": "^0.27.7",
     "nodemailer": "^10.6.1",
     "pg": "^8.23.1",
     "sharp": "^0.34.5",

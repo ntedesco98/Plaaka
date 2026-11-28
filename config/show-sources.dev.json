@@ -1,0 +1,4 @@
+{
+  "//": "Local development only: fictional DEMO shows so the calendar has data. Never deploy.",
+  "csv": [{ "path": "shows/demo.csv", "name": "demo" }]
+}

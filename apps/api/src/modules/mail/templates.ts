@@ -23,6 +23,11 @@ export const templates = {
     subject: 'Your Plaaka password was changed',
     text: `Your password was just changed and you’ve been signed out on all devices. If this wasn’t you, reset your password right away.${footer}`,
   }),
+  showChanged: (to: string, showName: string, changes: string[], link: string): Email => ({
+    to,
+    subject: `Update: ${showName}`,
+    text: `A card show you registered for has changed:\n\n${changes.map((c) => `• ${c}`).join('\n')}\n\nDetails: ${link}${footer}`,
+  }),
   accountDeleted: (to: string): Email => ({
     to,
     subject: 'Your Plaaka account has been deleted',

@@ -7,7 +7,7 @@ import type { AccountContext } from '../auth/context.js';
 import { hashPassword, verifyPassword } from '../auth/password.js';
 import { templates } from '../mail/templates.js';
 import { userPrefix } from '../storage/object-storage.js';
-import { loadMe, locationColumns } from './user-model.js';
+import { loadMe, resolveLocationColumns } from './user-model.js';
 
 export async function meRoutes(app: FastifyInstance, ctx: AccountContext): Promise<void> {
   const { db, mailer, storage, sessions } = ctx;
@@ -23,7 +23,7 @@ export async function meRoutes(app: FastifyInstance, ctx: AccountContext): Promi
     const body = updateMeRequest.parse(req.body);
     const set: Record<string, unknown> = { updated_at: new Date() };
     if (body.theme) set.theme_preference = body.theme;
-    if (body.location !== undefined) Object.assign(set, locationColumns(body.location));
+    if (body.location !== undefined) Object.assign(set, await resolveLocationColumns(db, body.location));
     if (body.username) set.username = body.username;
     try {
       await db.updateTable('users').set(set).where('id', '=', req.userId!).execute();

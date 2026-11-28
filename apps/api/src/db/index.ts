@@ -3,6 +3,7 @@ import { Migrator, type Migration, type MigrationProvider } from 'kysely/migrati
 import pg from 'pg';
 import * as m0001 from './migrations/0001_accounts.js';
 import * as m0002 from './migrations/0002_portfolio.js';
+import * as m0003 from './migrations/0003_shows.js';
 import type { Database } from './schema.js';
 
 export type Db = Kysely<Database>;
@@ -11,6 +12,7 @@ export type Db = Kysely<Database>;
 const migrations: Record<string, Migration> = {
   '0001_accounts': m0001,
   '0002_portfolio': m0002,
+  '0003_shows': m0003,
 };
 
 class StaticProvider implements MigrationProvider {
@@ -18,6 +20,10 @@ class StaticProvider implements MigrationProvider {
     return migrations;
   }
 }
+
+// DATE columns are calendar days local to a venue: keep them as 'YYYY-MM-DD' strings, never
+// convert them to a Date (which would shift them by the server's UTC offset).
+pg.types.setTypeParser(1082, (v: string) => v);
 
 export function createDb(connectionString: string, opts: { searchPath?: string } = {}): Db {
   const pool = new pg.Pool({

@@ -17,13 +17,15 @@ export function HomeScreen() {
       </Body>
       {loading ? null : me ? (
         <>
-          <Button label="My cards" onPress={() => router.push('/cards')} />
+          <Button label="Find card shows" onPress={() => router.push('/shows')} />
+          <Button variant="secondary" label="My cards" onPress={() => router.push('/cards')} />
           <Button variant="secondary" label="Add a card" onPress={() => router.push('/cards/capture')} />
           <Button variant="secondary" label="Settings" onPress={() => router.push('/settings')} />
         </>
       ) : (
         <>
           <Button label="Create your free account" onPress={() => router.push('/signup')} />
+          <Button variant="secondary" label="Find card shows" onPress={() => router.push('/shows')} />
           <Button variant="secondary" label="Sign in" onPress={() => router.push('/login')} />
         </>
       )}
