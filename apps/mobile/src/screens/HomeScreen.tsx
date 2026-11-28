@@ -16,7 +16,11 @@ export function HomeScreen() {
         meet up on the floor.
       </Body>
       {loading ? null : me ? (
-        <Button label="Settings" onPress={() => router.push('/settings')} />
+        <>
+          <Button label="My cards" onPress={() => router.push('/cards')} />
+          <Button variant="secondary" label="Add a card" onPress={() => router.push('/cards/capture')} />
+          <Button variant="secondary" label="Settings" onPress={() => router.push('/settings')} />
+        </>
       ) : (
         <>
           <Button label="Create your free account" onPress={() => router.push('/signup')} />

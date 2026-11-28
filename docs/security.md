@@ -51,6 +51,19 @@ What is enforced today, and where. Items for later phases are listed at the end.
 | Account deletion | Password re-authentication, then one transaction deletes the user row (all user tables cascade) and writes the audit event. Object storage under `users/<id>/` is purged, sessions die immediately, and a confirmation email is sent. The integration test scans **every** table and text column for leftover data. |
 | Bans | `pnpm --filter @plaaka/api user:ban -- --username X --reason "…"` (or `--unban`). Revokes all sessions and is audit-logged. |
 
+## Card photos (Phase 2)
+
+| Control | Implementation |
+|---|---|
+| File type | Detected from the bytes with libvips/sharp (JPEG, PNG, WebP, HEIC only). The filename and Content-Type are never trusted. Garbage returns 415. |
+| Size limits | 15 MB per file, exactly 2 file parts, no other fields (multipart limits). At most 50 MP decoded (decompression-bomb guard). At least 200 px a side. |
+| EXIF / GPS | EXIF orientation is applied, then **all** metadata (EXIF, GPS, XMP, IPTC, ICC) is dropped by re-encoding without `withMetadata`. Verified by tests that start from a JPEG with real GPS tags and inspect every stored object. |
+| Storage | Keys `users/<id>/cards/<card>/…` (validated pattern, no traversal). S3 with SSE-AES256 in production. Account deletion and card deletion purge by prefix. |
+| Access | Images are served only through `GET /cards/:id/images/:side` to the owner (`private` cache). Other users get **404**, not 403, so card ids can't be probed. No public URLs. |
+| AI calls | Only the API calls Claude (`ANTHROPIC_API_KEY` is server-only; the production config refuses to start without it). Text on cards is treated as data, and the output is constrained to a zod schema. |
+| Abuse | Upload limit of 60/h per IP, plus a per-user daily cap (config). Catalog sources are paced below their published limits and cached. |
+| Server-only logic | The bundle check confirms no Anthropic SDK, model name or catalog host appears in any web or mobile bundle. |
+
 ## Later phases
 
 Least-privilege DB roles and encryption at rest are deployment configuration (see PROGRESS.md, open items). EXIF stripping (Phase 2). Attestation (App Attest / Play Integrity), certificate pinning, honeypots and canary records, and scraping detection (Phase 6).

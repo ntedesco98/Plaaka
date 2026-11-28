@@ -21,7 +21,8 @@ export function buildCsp(nonce: string, opts: { dev: boolean; apiOrigin: string;
     'default-src': ["'self'"],
     'script-src': ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...(opts.dev ? ["'unsafe-eval'"] : [])],
     'style-src': ["'self'", `'nonce-${nonce}'`],
-    'img-src': ["'self'", 'blob:', 'data:'],
+    // Card photos are served (owner-only, cookie-authenticated) by the API.
+    'img-src': ["'self'", 'blob:', 'data:', opts.apiOrigin],
     'font-src': ["'self'"],
     'connect-src': ["'self'", opts.apiOrigin],
     'frame-src': ['https://js.stripe.com'],

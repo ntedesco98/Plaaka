@@ -18,3 +18,4 @@ apps/mobile/android/
 google-services.json
 GoogleService-Info.plist
 .DS_Store
+.data/

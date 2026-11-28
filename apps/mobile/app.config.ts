@@ -35,6 +35,8 @@ const config: ExpoConfig = {
   plugins: [
     'expo-router',
     'expo-secure-store',
+    ['expo-camera', { cameraPermission: 'Plaaka uses the camera to photograph the front and back of your cards.', recordAudioAndroid: false }],
+    ['expo-image-picker', { photosPermission: 'Plaaka lets you choose card photos you have already taken.', cameraPermission: false }],
     [
       'expo-location',
       {

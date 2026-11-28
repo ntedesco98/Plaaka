@@ -1,5 +1,6 @@
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
+import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
@@ -14,6 +15,14 @@ import { SessionService } from './modules/auth/sessions.js';
 import { TokenService } from './modules/auth/tokens.js';
 import { ConsoleMailer, type Mailer } from './modules/mail/mailer.js';
 import { meRoutes } from './modules/me/routes.js';
+import { MockCatalogAdapter } from './modules/catalog/adapters/mock.js';
+import { ScryfallAdapter } from './modules/catalog/adapters/scryfall.js';
+import { YgoprodeckAdapter } from './modules/catalog/adapters/ygoprodeck.js';
+import { CatalogService } from './modules/catalog/service.js';
+import type { CatalogAdapter } from './modules/catalog/types.js';
+import { cardRoutes } from './modules/cards/routes.js';
+import { CardService } from './modules/cards/service.js';
+import { ClaudeCardClassifier, UnavailableClassifier, type CardClassifier } from './modules/classifier/classifier.js';
 import { MemoryObjectStorage, type ObjectStorage } from './modules/storage/object-storage.js';
 import { makeRequireAuth } from './plugins/auth.js';
 import { securityPlugin } from './plugins/security.js';
@@ -27,9 +36,11 @@ export interface AppDeps {
   mailer?: Mailer;
   storage?: ObjectStorage;
   redis?: Redis;
+  classifier?: CardClassifier;
+  catalogAdapters?: CatalogAdapter[];
 }
 
-export async function buildApp({ env, business, db, mailer, storage, redis }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp({ env, business, db, mailer, storage, redis, classifier, catalogAdapters }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     trustProxy: env.TRUST_PROXY,
     bodyLimit: 1_048_576,
@@ -42,6 +53,7 @@ export async function buildApp({ env, business, db, mailer, storage, redis }: Ap
   const origins = env.CORS_ORIGINS.split(',').map((s) => s.trim());
   await app.register(cors, { origin: origins, credentials: true, methods: ['GET', 'POST', 'PATCH', 'DELETE'] });
   await app.register(cookie);
+  await app.register(multipart);
   // Per-IP limits on every route, with stricter per-route limits on auth endpoints.
   // Redis-backed in production so limits hold across API instances.
   await app.register(rateLimit, {
@@ -102,6 +114,21 @@ export async function buildApp({ env, business, db, mailer, storage, redis }: Ap
     };
     await authRoutes(app, ctx);
     await meRoutes(app, ctx);
+    const catalog = new CatalogService(
+      db,
+      catalogAdapters ?? [new ScryfallAdapter(), new YgoprodeckAdapter(), new MockCatalogAdapter()],
+      business.catalogMatchConfidenceThreshold,
+    );
+    const cards = new CardService({
+      db,
+      storage: ctx.storage,
+      catalog,
+      classifier: classifier ?? (env.ANTHROPIC_API_KEY ? new ClaudeCardClassifier(env.CLASSIFIER_MODEL) : new UnavailableClassifier()),
+      maxUploadsPerDay: business.maxCardUploadsPerDay,
+      log: app.log,
+    });
+    app.decorate('cards', cards);
+    await cardRoutes(app, ctx, cards);
   }
   return app;
 }
@@ -109,5 +136,6 @@ export async function buildApp({ env, business, db, mailer, storage, redis }: Ap
 declare module 'fastify' {
   interface FastifyInstance {
     business: BusinessConfig;
+    cards?: CardService;
   }
 }

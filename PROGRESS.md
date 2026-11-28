@@ -1,12 +1,72 @@
 # Plaaka 2.0 — Progress
 
-## Current status: Phase 1 complete. ⏸ Waiting for owner approval before Phase 2.
+## Current status: Phase 2 complete except one live check, which needs an Anthropic API key (see below). ⏸ Waiting for owner approval before Phase 3.
 
 ### Owner decisions log
 | Date | Decision |
 |---|---|
 | 2026-11-27 | Phase 0 approved. |
 | 2026-11-27 | Payments: **hybrid model** (web pre-purchase charged on verified entry; in-app purchase fallback; US-only "buy on web" link). See ADR 0002. |
+| 2026-11-28 | Phase 1 approved. |
+
+---
+
+## Phase 2 — Portfolio and AI recognition
+
+### Delivered
+- **Image pipeline (API):**
+  - File type checked from the bytes, plus size, pixel and dimension limits.
+  - EXIF orientation applied, then **all metadata stripped**, including GPS.
+  - Auto-crop of the plain background around the card; JPEG re-encode; 480 px thumbnails.
+  - Storage drivers: S3 (SSE-AES256), filesystem (dev) and memory (tests).
+  - Owner-only image endpoint.
+- **AI recognition (server-only):**
+  - Claude vision with structured output, extracting every field in §4.1: category, sport/game, year, manufacturer, set, subset, number, name, team, parallel, serial numbering, autograph, relic, rookie.
+  - **Slab detection** with grading company, grade and cert number.
+  - Image-issue flags and the fields the model is uncertain about.
+  - Refusal fallback enabled. With no key, a refusal or an error, the card goes to the form and nothing is guessed.
+  - In-process job queue; clients poll for the result.
+- **Catalog layer:**
+  - Canonical schema and **exact identity key** (year | manufacturer | set | number | parallel).
+  - Adapters: **Scryfall** (Magic) and **YGOPRODeck** (Yu-Gi-Oh!), both verified live; a **mock adapter** for sports, non-sports and Pokémon.
+  - Scoring with contradiction caps and an ambiguity check.
+  - Unverified user-described entries.
+  - Research and provider shortlist: ADR 0005.
+- **Portfolio API:** upload, list (search; filters for category, sport/game, year, set, parallel, graded, grading company, status and trade; five sort orders; paging), get, edit (details, grading, condition, price in USD/CAD, for-trade), delete. Every card gets a generated **description used as alt text**.
+- **Mobile:**
+  - **Guided capture with spoken guidance** (`packages/card-vision` plus the capture controller): edge/box detection, fill, centring, glare, blur and stability, with auto-capture and "Front captured, now flip the card".
+  - Guidance goes through VoiceOver/TalkBack when a screen reader is on, otherwise through text-to-speech (with an on/off switch).
+  - Manual shutter, photo-library fallback, haptics.
+  - Portfolio grid/list with search and filters; card detail with live status announcements; completion/edit form; delete.
+- **Web:** upload of front and back photos, portfolio grid/list with search, filters and sort; card detail; completion/edit form with suggested matches; delete. Guided camera capture is mobile-only.
+
+### Acceptance checks
+
+| Check | Result | Evidence |
+|---|---|---|
+| Uploaded images contain no GPS EXIF | ✅ | `apps/api/src/cards.test.ts` starts from a JPEG with real GPS tags (verified present), uploads it, and checks every stored file (full and thumb, front and back): no EXIF, XMP or IPTC, and not even the camera make string. The live browser walkthrough checks the same through the real API. |
+| Test cards from each category are identified, or correctly fall back to the form | ✅ **pipeline** / ⏳ **live model** | **Pipeline:** sports (Topps Chrome Ohtani Refractor), non-sports (Marvel Universe Spider-Man), TCG Magic (through the Scryfall adapter), TCG Pokémon and a graded slab are identified with the right parallel and grading. Partial, uncertain, unknown, refused and not-a-card results fall back to a pre-filled form listing only the missing fields, and completing it identifies the card (`cards.test.ts`; catalog tests include **live Scryfall and YGOPRODeck matches**). These tests play back what the model returns. **Live:** classification by the real model has **not been run**: this session has no Anthropic API key. Without one, the app correctly sends every card to the form, as shown by the live browser walkthrough. |
+| Spoken camera guidance | ✅ automated / ⚠️ manual on device | Guidance engine (14 tests) and the full spoken capture sequence in the mobile tests. A real-device VoiceOver/TalkBack pass with real cards is scripted in `docs/accessibility-testing.md` → Phase 2. |
+| Accessibility | ✅ | axe: 0 violations on every Phase 2 web screen, in jsdom and in real Chromium (contrast included). Mobile screen-reader audit: every control has a role, a name and a ≥44pt target. |
+
+**Tests: 198 passing** (tokens 45, brand 4, legal 4, validation 13, api-client 5, card-vision 14, api 65 plus 2 live-only, web 31, mobile 17). Also two browser walkthroughs, both in CI: Phase 1 sign-up and Phase 2 portfolio. Lint and typecheck are clean. The secret scan covers 152 client files with 13 canaries, and found no AI/catalog code in any client bundle.
+
+### Bugs found and fixed during the phase
+- The scorer accepted a **different parallel** at 0.9 confidence (e.g. "Gold" read, "Silver" matched). A contradicting parallel or card number is now capped below the threshold, and uncertain fields are excluded from matching.
+- The card page didn't announce "We need a few details" when identification finished before the first poll. It now announces on first load (web and mobile).
+
+### Assumptions (Phase 2)
+1. **Recognition model:** `claude-opus-5-5` at effort `medium`, about $0.02 per card. Switching to a cheaper model is a config change (`CLASSIFIER_MODEL`); it is your decision after measuring accuracy.
+2. **Background jobs** run in the API process (concurrency 2). A Redis-backed queue (BullMQ) should replace this before launch to survive restarts.
+3. Auto-crop uses background trimming on the server, and the on-device guidance ensures the card fills and centres the frame. There is **no perspective correction** of tilted cards yet.
+4. The web uses plain file upload (the OS offers camera or library). The guided camera with speech is mobile-only, where it's most useful.
+5. "For trade/sale" is a per-card flag; Phase 4 uses it to pre-select cards for a show.
+6. YGOPRODeck images are linked for now. They must be mirrored to our storage before launch (their terms ask for no hotlinking).
+
+### Decisions needed from the owner
+1. **Anthropic API key**, to run the live recognition acceptance check. The environment's network-secrets feature can't hold keys for Anthropic's own API, so add it as the environment variable `ANTHROPIC_API_KEY` in the environment's settings, then start a new session. Note that everyone who uses that environment, and commands in its sessions, can read the variable.
+2. **Sports/non-sports data provider:** shortlist in ADR 0005 (recommended: contact CardSight AI and The Card API).
+3. **Pokémon source:** pokemontcg.io shuts down March 1, 2027. Its paid successor is Scrydex. Pay for it, or ask the sports provider whether it covers Pokémon.
 
 ---
 

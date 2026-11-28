@@ -2,6 +2,7 @@ import { Kysely, PostgresDialect } from 'kysely';
 import { Migrator, type Migration, type MigrationProvider } from 'kysely/migration';
 import pg from 'pg';
 import * as m0001 from './migrations/0001_accounts.js';
+import * as m0002 from './migrations/0002_portfolio.js';
 import type { Database } from './schema.js';
 
 export type Db = Kysely<Database>;
@@ -9,6 +10,7 @@ export type Db = Kysely<Database>;
 /** Migrations are registered statically so bundling and tests never depend on the filesystem. */
 const migrations: Record<string, Migration> = {
   '0001_accounts': m0001,
+  '0002_portfolio': m0002,
 };
 
 class StaticProvider implements MigrationProvider {

@@ -61,7 +61,24 @@ Same steps as iOS. Radios read as "Selected/Not selected, System, radio button".
 10. Settings → Delete account → "Delete my account…" announces "Confirm account deletion. Enter your password." Confirming announces "Your account has been deleted".
 11. Repeat at the largest Dynamic Type / 200% font size. Nothing is clipped, and the birth-date fields wrap.
 
+### Phase 2: card capture and portfolio
+
+**Automated:**
+- `packages/card-vision`: frame analysis and the guidance engine. Each situation maps to the right phrase ("Card detected", "Move closer", "Move back a little", "Move the camera left/right", "Glare on the card. Tilt it slightly", "Hold steady…", "Hold still"). Auto-capture happens only after several steady, well-framed samples, and phrases are not repeated every frame.
+- `apps/mobile/src/__tests__/phase2.test.tsx`: the capture controller's full spoken sequence (detected → corrections → front captured, "now flip the card" → back captured), the manual shutter, and the completion form, portfolio and detail screens. Covers the screen-reader audit, announcements, and missing fields shown first.
+- `apps/web/e2e/portfolio-walkthrough.mjs` (CI): upload → completion form → keyboard completion → identified → portfolio, with axe on every screen. Also verifies the stored images have no EXIF/GPS.
+
+**Manual (VoiceOver and TalkBack, real device, real cards). Run before Phase 2 sign-off:**
+1. My cards → "Add a card". Allow the camera. The camera preview is hidden from the screen reader; the panel reads "Front of the card, heading".
+2. Point at a card on a table. You hear "Card detected", then corrections. Move until you hear "Hold still". The photo is taken automatically, then you hear "Front captured, now flip the card".
+3. Flip the card. Repeat until you hear "Back captured", then "Uploading your card…".
+4. On the card screen you hear "Identifying your card…", then either "Card identified: …" or "We need a few details to identify this card".
+5. With VoiceOver **off**, the same phrases are spoken by text-to-speech. The "Spoken guidance" switch turns that off.
+6. Glare: shine a lamp on a holo card. You should hear the glare phrase, and no auto-capture until it's gone.
+7. "Take front photo" always works as a manual shutter. "Choose from photo library" asks for the front, then the back.
+8. Completion form: missing fields come first with the hint "Needed to identify this card". "Is it one of these?" buttons fill the fields. Saving announces the result.
+9. Portfolio: each card reads as its full description (e.g. "2018 Topps Chrome Shohei Ohtani #150 Refractor, PSA 10, asking $450"), plus ", Needs details" when incomplete. Filters announce the new result count.
+
 ### Later phases
-- Phase 2: spoken camera guidance ("card detected", "move closer", "hold still", "front captured, now flip the card").
 - Phase 3: calendar operated entirely by screen reader, plus the list-view alternative.
 - Phase 4/5: announcements "You're checked in to [Show]", "You've left the show zone — messaging is paused", payment results, and search result counts.

@@ -87,12 +87,17 @@ jobs:
       - run: node apps/api/dist/db/migrate.js
       - name: Start API and web
         run: |
-          (cd apps/api && PORT=4100 CORS_ORIGINS=http://localhost:3100 PUBLIC_WEB_ORIGIN=http://localhost:3100 node dist/server.js > /tmp/api.log 2>&1 &)
+          (cd apps/api && STORAGE_DRIVER=fs STORAGE_FS_ROOT=/tmp/objects PORT=4100 CORS_ORIGINS=http://localhost:3100 PUBLIC_WEB_ORIGIN=http://localhost:3100 node dist/server.js > /tmp/api.log 2>&1 &)
           (cd apps/web && FORCE_HTTPS=false NEXT_PUBLIC_API_URL=http://localhost:4100 PORT=3100 npx next start > /tmp/web.log 2>&1 &)
           npx --yes wait-on http://localhost:4100/health http://localhost:3100/
       - run: node apps/web/e2e/signup-walkthrough.mjs
         env:
           WEB_URL: http://localhost:3100
+          MAIL_LOG: /tmp/api.log
+      - run: node apps/web/e2e/portfolio-walkthrough.mjs
+        env:
+          WEB_URL: http://localhost:3100
+          API_URL: http://localhost:4100
           MAIL_LOG: /tmp/api.log
 
   client-bundles:

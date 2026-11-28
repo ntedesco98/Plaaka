@@ -3,6 +3,8 @@ import {
   acceptedResponse,
   apiErrorBody,
   availabilityResponse,
+  cardListResponse,
+  cardResponse,
   healthResponse,
   meResponse,
   sessionResponse,
@@ -11,6 +13,9 @@ import {
   type SessionResponse,
   type SignupRequest,
   type UpdateMeRequest,
+  type CardListQuery,
+  type CardResponse,
+  type UpdateCardRequest,
   z,
 } from '@plaaka/validation';
 
@@ -72,11 +77,13 @@ export function createApiClient(opts: ApiClientOptions) {
       const t = await opts.auth.tokenStore.get();
       if (t) headers.authorization = `Bearer ${t.accessToken}`;
     }
-    if (body !== undefined) headers['content-type'] = 'application/json';
+    const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+    // For multipart, the runtime sets the content-type with its boundary.
+    if (body !== undefined && !isForm) headers['content-type'] = 'application/json';
     return doFetch(new URL(path, url), {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
       credentials: opts.auth.mode === 'cookie' ? 'include' : 'omit',
     });
   }
@@ -167,6 +174,26 @@ export function createApiClient(opts: ApiClientOptions) {
       await request('POST', '/me/password', null, { currentPassword, newPassword });
       if (opts.auth.mode === 'bearer') await opts.auth.tokenStore.set(null);
     },
+    /** Upload a card's front and back photos. `form` must contain `front` and `back` file parts. */
+    uploadCard: (form: FormData): Promise<CardResponse> => request('POST', '/cards', cardResponse, form),
+    listCards: (q: Partial<CardListQuery> = {}) => {
+      const params = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]));
+      return request('GET', `/cards${params.size ? `?${params}` : ''}`, cardListResponse);
+    },
+    getCard: (id: string): Promise<CardResponse> => request('GET', `/cards/${encodeURIComponent(id)}`, cardResponse),
+    updateCard: (id: string, b: UpdateCardRequest): Promise<CardResponse> => request('PATCH', `/cards/${encodeURIComponent(id)}`, cardResponse, b),
+    deleteCard: async (id: string): Promise<void> => {
+      await request('DELETE', `/cards/${encodeURIComponent(id)}`, null);
+    },
+    /** Absolute URL for a card image path returned by the API (e.g. card.images.frontThumb). */
+    imageUrl: (path: string) => new URL(path, url).toString(),
+    /** Mobile only: headers needed to load protected images (web uses the session cookie). */
+    async imageHeaders(): Promise<Record<string, string>> {
+      if (opts.auth.mode !== 'bearer') return {};
+      const t = await opts.auth.tokenStore.get();
+      return t ? { authorization: `Bearer ${t.accessToken}` } : {};
+    },
+
     async deleteAccount(password: string): Promise<void> {
       await request('DELETE', '/me', null, { password });
       if (opts.auth.mode === 'bearer') await opts.auth.tokenStore.set(null);

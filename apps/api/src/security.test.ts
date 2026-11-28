@@ -11,6 +11,8 @@ const PROD = {
   REDIS_URL: 'redis://cache.internal:6379',
   JWT_SIGNING_KEY: Buffer.alloc(32, 7).toString('base64'),
   SMTP_URL: 'smtp://mail.internal:587',
+  ANTHROPIC_API_KEY: 'placeholder-not-a-real-key',
+  STORAGE_DRIVER: 's3',
 };
 
 describe('HTTPS enforcement (production)', () => {
@@ -76,7 +78,7 @@ describe('config', () => {
     expect(loadEnv({ NODE_ENV: 'development' }).FORCE_HTTPS).toBe(false);
   });
   it('refuses to start in production without database, redis, signing key and mail', () => {
-    expect(() => loadEnv({ NODE_ENV: 'production' })).toThrow(/DATABASE_URL, REDIS_URL, JWT_SIGNING_KEY, SMTP_URL/);
+    expect(() => loadEnv({ NODE_ENV: 'production' })).toThrow(/DATABASE_URL, REDIS_URL, JWT_SIGNING_KEY, SMTP_URL, ANTHROPIC_API_KEY, STORAGE_DRIVER=s3/);
   });
   it('rejects an HSTS max-age under one year (preload list minimum)', () => {
     expect(() => loadEnv({ HSTS_MAX_AGE_SECONDS: '3600' })).toThrow(/Invalid environment/);

@@ -18,6 +18,7 @@ packages/
   types/      Shared TypeScript types
   legal/      Privacy Policy and Terms drafts (rendered on web and mobile)
   api-client/ Typed HTTPS-only API client
+  card-vision/ On-device frame analysis + spoken capture guidance (pure TS)
 config/business.json   Prices, radii, thresholds (never hard-coded)
 docs/                  ADRs, security, accessibility testing
 scripts/               Client-bundle secret scanner
@@ -67,6 +68,12 @@ pnpm lint && pnpm typecheck && pnpm test
 
 ```bash
 node scripts/check-client-bundles.mjs
+```
+
+Live catalog checks against Scryfall and YGOPRODeck (network required):
+
+```bash
+NODE_USE_ENV_PROXY=1 LIVE_CATALOG=1 pnpm --filter @plaaka/api test
 ```
 
 Ban or unban a user:

@@ -57,7 +57,59 @@ export interface AuditLogTable {
   created_at: Generated<Date>;
 }
 
+export interface CatalogCardsTable {
+  id: string;
+  identity_key: string;
+  source: string;
+  source_id: string;
+  category: 'sports' | 'non_sports' | 'tcg';
+  sport_or_game: string;
+  year: number | null;
+  manufacturer: string;
+  set_name: string;
+  subset: string | null;
+  card_number: string;
+  parallel: string;
+  name: string;
+  team: string | null;
+  print_run: number | null;
+  autograph: boolean;
+  relic: boolean;
+  rookie: boolean;
+  image_url: string | null;
+  verified: boolean;
+  created_at: Generated<Date>;
+}
+
+export interface CardsTable {
+  id: string;
+  user_id: string;
+  catalog_card_id: string | null;
+  status: 'processing' | 'needs_review' | 'identified' | 'failed';
+  front_key: string;
+  back_key: string;
+  front_thumb_key: string;
+  back_thumb_key: string;
+  details: ColumnType<Record<string, unknown>, string | undefined, string>;
+  classification: ColumnType<Record<string, unknown> | null, string | null | undefined, string | null>;
+  match_confidence: number | null;
+  missing_fields: ColumnType<string[], string[] | undefined, string[]>;
+  graded: Generated<boolean>;
+  grading_company: string | null;
+  grade: string | null;
+  cert_number: string | null;
+  condition_note: string | null;
+  asking_price_minor: number | null;
+  asking_currency: 'USD' | 'CAD' | null;
+  for_trade: Generated<boolean>;
+  description: Generated<string>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
 export interface Database {
+  catalog_cards: CatalogCardsTable;
+  cards: CardsTable;
   users: UsersTable;
   one_time_tokens: OneTimeTokensTable;
   refresh_tokens: RefreshTokensTable;

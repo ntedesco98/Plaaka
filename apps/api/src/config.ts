@@ -27,6 +27,16 @@ const envSchema = z.object({
   SMTP_URL: z.string().optional(),
   MAIL_FROM: z.string().default('Plaaka <no-reply@plaaka.com>'),
   SUPPORT_INBOX_EMAIL: z.string().email().optional(),
+  /** Vision model for card recognition. Called only from this server. */
+  CLASSIFIER_MODEL: z.string().default('claude-opus-5-5'),
+  ANTHROPIC_API_KEY: z.string().optional(),
+  STORAGE_DRIVER: z.enum(['s3', 'fs', 'memory']).default('fs'),
+  STORAGE_FS_ROOT: z.string().default('.data/objects'),
+  S3_ENDPOINT: z.string().url().optional(),
+  S3_REGION: z.string().default('us-east-1'),
+  S3_BUCKET: z.string().default('plaaka-images'),
+  S3_ACCESS_KEY_ID: z.string().optional(),
+  S3_SECRET_ACCESS_KEY: z.string().optional(),
   REDIS_URL: z.string().url().optional(),
   BUSINESS_CONFIG_PATH: z.string().default(new URL('../../../config/business.json', import.meta.url).pathname),
 });
@@ -45,6 +55,7 @@ const businessSchema = z.object({
     maxPlausibleSpeedKmh: z.number().positive(),
   }),
   catalogMatchConfidenceThreshold: z.number().min(0).max(1),
+  maxCardUploadsPerDay: z.number().int().positive(),
 });
 
 export type Env = z.infer<typeof envSchema> & { FORCE_HTTPS: boolean };
@@ -57,7 +68,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
   const env = { ...parsed.data, FORCE_HTTPS: parsed.data.FORCE_HTTPS ?? parsed.data.NODE_ENV === 'production' };
   if (env.NODE_ENV === 'production') {
-    const missing = (['DATABASE_URL', 'REDIS_URL', 'JWT_SIGNING_KEY', 'SMTP_URL'] as const).filter((k) => !env[k]);
+    const required = ['DATABASE_URL', 'REDIS_URL', 'JWT_SIGNING_KEY', 'SMTP_URL', 'ANTHROPIC_API_KEY'] as const;
+    const missing: string[] = required.filter((k) => !env[k]);
+    if (env.STORAGE_DRIVER !== 's3') missing.push('STORAGE_DRIVER=s3');
     if (missing.length) throw new Error(`Invalid environment:\nMissing in production: ${missing.join(', ')}`);
   }
   return env;

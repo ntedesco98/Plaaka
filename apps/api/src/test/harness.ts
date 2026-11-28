@@ -7,12 +7,15 @@ import { loadBusinessConfig, loadEnv } from '../config.js';
 import { createDb, migrateToLatest, type Db } from '../db/index.js';
 import { MemoryMailer } from '../modules/mail/mailer.js';
 import { MemoryObjectStorage } from '../modules/storage/object-storage.js';
+import { MockCatalogAdapter } from '../modules/catalog/adapters/mock.js';
+import type { CatalogAdapter } from '../modules/catalog/types.js';
+import { UnavailableClassifier, type CardClassifier } from '../modules/classifier/classifier.js';
 
 export const TEST_DB_URL = process.env.TEST_DATABASE_URL ?? 'postgres://plaaka:plaaka@localhost:5432/plaaka_test';
 export const WEB_ORIGIN = 'https://web.plaaka.test';
 
 /** Each test file gets its own Postgres schema, migrated from scratch, and dropped afterwards. */
-export async function createHarness() {
+export async function createHarness(opts: { classifier?: CardClassifier; catalogAdapters?: CatalogAdapter[] } = {}) {
   const schema = `t_${randomBytes(6).toString('hex')}`;
   const admin = createDb(TEST_DB_URL);
   await sql.raw(`create schema ${schema}`).execute(admin);
@@ -23,7 +26,16 @@ export async function createHarness() {
   const mailer = new MemoryMailer();
   const storage = new MemoryObjectStorage();
   const env = loadEnv({ NODE_ENV: 'test', CORS_ORIGINS: WEB_ORIGIN, PUBLIC_WEB_ORIGIN: WEB_ORIGIN });
-  const app = await buildApp({ env, business: loadBusinessConfig(env.BUSINESS_CONFIG_PATH), db, mailer, storage });
+  const app = await buildApp({
+    env,
+    business: loadBusinessConfig(env.BUSINESS_CONFIG_PATH),
+    db,
+    mailer,
+    storage,
+    // Tests never call the network: the mock catalog and a scripted classifier by default.
+    catalogAdapters: opts.catalogAdapters ?? [new MockCatalogAdapter()],
+    classifier: opts.classifier ?? new UnavailableClassifier(),
+  });
 
   /** Each request comes from a random IP unless one is given, so per-IP auth limits don't interfere. */
   const req = (opts: InjectOptions & { ip?: string }) =>

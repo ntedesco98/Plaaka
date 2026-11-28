@@ -18,9 +18,14 @@ export function AuthNav() {
   return (
     <nav aria-label="Account" className="auth-nav">
       {username ? (
+        <>
+        <Link href="/cards" aria-current={pathname.startsWith('/cards') ? 'page' : undefined}>
+          My cards
+        </Link>
         <Link href="/settings" aria-current={pathname === '/settings' ? 'page' : undefined}>
           Settings<span className="visually-hidden"> for {username}</span>
         </Link>
+        </>
       ) : (
         <>
           <Link href="/login" aria-current={pathname === '/login' ? 'page' : undefined}>Sign in</Link>
