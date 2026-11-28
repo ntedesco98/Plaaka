@@ -16,16 +16,17 @@ export const staticSecurityHeaders: Array<{ key: string; value: string }> = [
   { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(self), payment=(self "https://js.stripe.com")' },
 ];
 
-export function buildCsp(nonce: string, opts: { dev: boolean; apiOrigin: string; upgradeInsecure?: boolean }): string {
+export function buildCsp(nonce: string, opts: { dev: boolean; apiOrigin: string | null; upgradeInsecure?: boolean }): string {
+  const api = opts.apiOrigin ? [opts.apiOrigin] : [];
   const directives: Record<string, string[]> = {
     'default-src': ["'self'"],
     // Stripe.js is injected by our nonce'd bundle, so 'strict-dynamic' trusts it; the host is listed for older browsers.
     'script-src': ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", 'https://js.stripe.com', ...(opts.dev ? ["'unsafe-eval'"] : [])],
     'style-src': ["'self'", `'nonce-${nonce}'`],
     // Card photos are served (owner-only, cookie-authenticated) by the API.
-    'img-src': ["'self'", 'blob:', 'data:', opts.apiOrigin],
+    'img-src': ["'self'", 'blob:', 'data:', ...api],
     'font-src': ["'self'"],
-    'connect-src': ["'self'", opts.apiOrigin, 'https://api.stripe.com'],
+    'connect-src': ["'self'", ...api, 'https://api.stripe.com'],
     // Stripe (Phase 4) and the click-to-load OpenStreetMap venue map.
     'frame-src': ['https://js.stripe.com', 'https://www.openstreetmap.org'],
     'object-src': ["'none'"],

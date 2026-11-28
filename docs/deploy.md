@@ -19,14 +19,17 @@ Plaaka has three deployable parts. **Vercel hosts only the website.** The API is
 
 | Name | Example | Notes |
 |---|---|---|
-| `PUBLIC_WEB_ORIGIN` | `https://plaaka.com` | Used for redirects and links. |
-| `NEXT_PUBLIC_API_URL` | `https://api.plaaka.com` | Public. |
+| `API_ORIGIN` | `https://plaaka-api.onrender.com` | **Required.** The website proxies `/api/*` to this address, so the browser only ever talks to the website and sign-in cookies are first-party, even on `*.vercel.app`. It's server-side and isn't shipped to browsers. It's read at build time, so **redeploy after changing it**. |
+| `PUBLIC_WEB_ORIGIN` | `https://plaaka.vercel.app` | Used for redirects and links. |
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | `pk_live_…` | Public by design. If you leave it empty, checkout shows "not set up yet". |
 | `NEXT_PUBLIC_APP_STORE_URL`, `NEXT_PUBLIC_PLAY_STORE_URL` | store links | Optional. |
+| `NEXT_PUBLIC_API_URL` | *(leave unset)* | Only for calling the API directly from the browser, when the website and API share a site (`plaaka.com` + `api.plaaka.com`). If it's set, the proxy isn't used. |
+
+Without `API_ORIGIN`, pages load but sign-up, sign-in and shows show "We can't reach Plaaka right now."
 
 Never put `STRIPE_SECRET_KEY`, `DATABASE_URL` or other server secrets in the Vercel project. The website doesn't need them, and the bundle scan fails the build if one leaks into client code.
 
-5. **Domains:** add `plaaka.com` (and `www`, redirecting to it). Serve the API from a **subdomain of the same site** (`api.plaaka.com`). Sign-in cookies are `SameSite=Strict`, so they only work when the website and API share a site. Vercel preview URLs (`*.vercel.app`) can browse shows, but can't sign in unless you also run a preview API under the same site.
+5. **Domains:** any domain works with the proxy, `*.vercel.app` included. For production, add `plaaka.com` (and `www`, redirecting to it).
 
 ## 2. API
 
@@ -37,7 +40,7 @@ Required environment variables (see `.env.example` for the full list):
 | `NODE_ENV=production`, `FORCE_HTTPS=true`, `TRUST_PROXY=true` | |
 | `DATABASE_URL`, `REDIS_URL` | |
 | `JWT_SIGNING_KEY` | 32+ random bytes |
-| `CORS_ORIGINS=https://plaaka.com`, `PUBLIC_WEB_ORIGIN=https://plaaka.com` | |
+| `CORS_ORIGINS`, `PUBLIC_WEB_ORIGIN` | The website's address, for example `https://plaaka.vercel.app` (or `https://plaaka.com`). The API checks every sign-in request's Origin against `CORS_ORIGINS`. |
 | `STORAGE_DRIVER=s3`, `S3_*` | |
 | `ANTHROPIC_API_KEY` | Card recognition |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | |

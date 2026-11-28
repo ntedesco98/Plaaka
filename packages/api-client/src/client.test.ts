@@ -74,4 +74,21 @@ describe('api client', () => {
     expect(store.value).toBeNull();
     expect(expired).toHaveBeenCalled();
   });
+
+  it('a relative base ("/api", the same-origin web proxy) keeps its prefix for every path', async () => {
+    const f = vi.fn().mockResolvedValue(json({ status: 'ok', version: '1' }));
+    const c = createApiClient({ baseUrl: '/api', fetch: f, auth: { mode: 'cookie' } });
+    await c.health();
+    expect(String(f.mock.calls[0]![0])).toMatch(/^https:\/\/[^/]+\/api\/health$/);
+    expect(c.imageUrl('/cards/c1/images/front')).toMatch(/\/api\/cards\/c1\/images\/front$/);
+  });
+
+  it('says the server is unreachable (not "check your connection") when nothing answers', async () => {
+    const down = createApiClient({ baseUrl: 'https://api.plaaka.test', fetch: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')), auth: { mode: 'cookie' } });
+    await expect(down.health()).rejects.toMatchObject({ status: 0, code: 'unreachable', message: expect.stringMatching(/can’t reach Plaaka/) });
+    const proxy404 = createApiClient({ baseUrl: '/api', fetch: vi.fn().mockResolvedValue(new Response('Not Found', { status: 404 })), auth: { mode: 'cookie' } });
+    await expect(proxy404.health()).rejects.toMatchObject({ code: 'unreachable' });
+    const bad502 = createApiClient({ baseUrl: '/api', fetch: vi.fn().mockResolvedValue(new Response('<html>Bad gateway</html>', { status: 502 })), auth: { mode: 'cookie' } });
+    await expect(bad502.health()).rejects.toBeInstanceOf(ApiError);
+  });
 });

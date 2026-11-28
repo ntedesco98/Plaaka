@@ -3,7 +3,12 @@
  * scripts/check-client-bundles.mjs fails the build if anything else leaks into the bundle.
  */
 export const publicConfig = {
-  apiUrl: process.env.NEXT_PUBLIC_API_URL ?? 'https://localhost:4000',
+  /**
+   * '/api' (default): the API is reached through this site's own proxy (next.config.ts rewrites
+   * /api/* to API_ORIGIN), so session cookies are first-party on any domain, *.vercel.app included.
+   * An absolute URL calls the API directly (website and API on the same site, e.g. api.plaaka.com).
+   */
+  apiUrl: process.env.NEXT_PUBLIC_API_URL || '/api',
   appStoreUrl: process.env.NEXT_PUBLIC_APP_STORE_URL ?? '',
   playStoreUrl: process.env.NEXT_PUBLIC_PLAY_STORE_URL ?? '',
   /** Stripe publishable key (public by design). Unset = card saving hidden. */

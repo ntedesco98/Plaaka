@@ -88,8 +88,17 @@ const errorWithFields = apiErrorBody.extend({
  * Thin typed client. It holds no secrets and no business logic: every
  * decision (matching, merging, geofence, pricing) lives on the server.
  */
+const UNREACHABLE = 'We can’t reach Plaaka right now. Please try again in a few minutes.';
+
 export function createApiClient(opts: ApiClientOptions) {
-  const url = new URL(opts.baseUrl);
+  // A relative base ('/api') means "this site, through its same-origin proxy" (web). It resolves
+  // against the page in the browser; during server rendering nothing is fetched, so any https
+  // origin will do.
+  const pageOrigin = typeof location !== 'undefined' && location.origin && location.origin !== 'null' ? location.origin : 'https://localhost';
+  const url = new URL(opts.baseUrl, pageOrigin);
+  const prefix = url.pathname.replace(/\/+$/, '');
+  /** Paths are absolute ('/auth/signup'), so keep the base's own path ('/api') in front. */
+  const at = (path: string) => new URL(prefix + path, url);
   const isLocal = ['localhost', '127.0.0.1', '10.0.2.2'].includes(url.hostname);
   if (url.protocol !== 'https:' && !(opts.allowInsecureLocalhost && isLocal)) {
     throw new Error('Plaaka API must be reached over HTTPS');
@@ -101,7 +110,7 @@ export function createApiClient(opts: ApiClientOptions) {
   async function raw(method: string, path: string, body?: unknown, withAuth = true): Promise<Response> {
     const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
     const json = body === undefined || isForm ? undefined : JSON.stringify(body);
-    const target = new URL(path, url);
+    const target = at(path);
     const headers: Record<string, string> = { accept: 'application/json', ...(await opts.headers?.({ method, path: target.pathname + target.search, body: json })) };
     if (withAuth && opts.auth.mode === 'bearer') {
       const t = await opts.auth.tokenStore.get();
@@ -153,7 +162,13 @@ export function createApiClient(opts: ApiClientOptions) {
     body?: unknown,
     { auth = true, retry = true } = {},
   ): Promise<z.infer<S>> {
-    let res = await raw(method, path, body, auth);
+    let res: Response;
+    try {
+      res = await raw(method, path, body, auth);
+    } catch {
+      // DNS, TLS, refused connection, offline: the server never answered.
+      throw new ApiError(0, 'unreachable', UNREACHABLE);
+    }
     if (res.status === 401 && auth && retry) {
       if (await refresh()) res = await raw(method, path, body, auth);
       else opts.onSessionExpired?.();
@@ -164,7 +179,9 @@ export function createApiClient(opts: ApiClientOptions) {
       const parsed = errorWithFields.safeParse(json);
       const err: ApiErrorBody['error'] & { fields?: Record<string, string> } = parsed.success
         ? parsed.data.error
-        : { code: 'network', message: 'Something went wrong. Check your connection and try again.' };
+        : res.status >= 500 || res.status === 404
+          ? { code: 'unreachable', message: UNREACHABLE }
+          : { code: 'network', message: 'Something went wrong. Please try again.' };
       throw new ApiError(res.status, err.code, err.message, err.fields ?? {});
     }
     return schema ? schema.parse(json) : (json as z.infer<S>);
@@ -273,7 +290,7 @@ export function createApiClient(opts: ApiClientOptions) {
       await request('DELETE', `/cards/${encodeURIComponent(id)}`, null);
     },
     /** Absolute URL for a card image path returned by the API (e.g. card.images.frontThumb). */
-    imageUrl: (path: string) => new URL(path, url).toString(),
+    imageUrl: (path: string) => at(path).toString(),
     /** Mobile only: headers needed to load protected images (web uses the session cookie). */
     async imageHeaders(): Promise<Record<string, string>> {
       if (opts.auth.mode !== 'bearer') return {};

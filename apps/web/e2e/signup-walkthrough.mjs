@@ -200,7 +200,8 @@ await tabTo(page, (f) => f.name === 'Permanently delete account', 'Permanently d
 await page.keyboard.press('Enter');
 await page.waitForURL(`${WEB}/?deleted=1`);
 check(true, 'account deleted; returned to home');
-const meStatus = await page.evaluate(async (api) => (await fetch(`${api}/me`, { credentials: 'include' })).status, process.env.API_URL ?? 'http://localhost:4100');
+// From inside the page, the API is reached the way the site reaches it: its same-origin /api proxy.
+const meStatus = await page.evaluate(async (api) => (await fetch(`${api}/me`, { credentials: 'include' })).status, process.env.PAGE_API_URL ?? `${WEB}/api`);
 check(meStatus === 401, 'session is gone after deletion (GET /me → 401)');
 
 await browser.close();
