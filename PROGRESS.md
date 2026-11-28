@@ -1,6 +1,6 @@
 # Plaaka 2.0 — Progress
 
-## Current status: Phase 3 complete. Real show data needs your decision on sources (see below). ⏸ Waiting for owner approval before Phase 4.
+## Current status: Phase 4 complete. ⏸ Waiting for owner approval before Phase 5 (in-show search and messaging).
 
 ### Owner decisions log
 | Date | Decision |
@@ -9,6 +9,45 @@
 | 2026-11-27 | Payments: **hybrid model** (web pre-purchase charged on verified entry; in-app purchase fallback; US-only "buy on web" link). See ADR 0002. |
 | 2026-11-28 | Phase 1 approved. |
 | 2026-11-28 | Phase 2 approved. |
+| 2026-11-28 | Phase 3 approved. |
+
+---
+
+## Phase 4 — Registration, geofence, payments
+
+### Delivered
+- **Registration (free):** choose which identified cards are visible at the show (cards marked for trade are pre-selected), an optional vendor table number, and edit or cancel. Cancelling is blocked once the pass is paid. Web: `RegistrationPanel`. Mobile: `ShowAttendance`.
+- **Check-in:** `POST /shows/:id/checkins` with a fresh fix. The server checks registration, cancelled/ended shows, today's hours in the show's time zone (with a configurable early-entry window), the mock-location flag, accuracy, fix age, impossible travel, and then the geofence (PostGIS `ST_Covers` on the show zone with its buffer). One `show_checkins` row per show day, so **multi-day shows need a check-in each day**. Access lasts until that day's closing time.
+- **Presence:** the app re-checks every 3 minutes (config). Leaving the zone pauses messaging, and both changes are announced. `GET /shows/:id/access` is the hook Phase 5 uses for search and messaging.
+- **Payments (ADR 0002 hybrid):** Stripe card saved on the web (SetupIntent plus versioned consent), charged off-session **only on the first verified entry**, exactly once (unique constraint, idempotency key, concurrency test). If there is no saved card or it is declined, the response is `payment_required` with a single-use entry token for the in-app "Unlock show" purchase. The "Buy on plaaka.com" link appears only for the US storefront. Prices and store product ids come from `config/business.json`.
+- **End of show:** a job runs every 5 minutes. It marks shows as ended after the last day closes and revokes entry tokens. Ended shows can't be entered. It returns the ended show ids, which Phase 5 uses to delete chats.
+- **Privacy:** no coordinates in the database. The last fix is kept in Redis for 30 minutes only. Account deletion removes the Stripe customer and keeps payment records without the user link.
+
+### Acceptance checks
+| Check | Result | Evidence |
+|---|---|---|
+| Simulated locations inside/outside the zone behave correctly | ✅ | `apps/api/src/attendance.test.ts`: outside → `outside_zone` with distance; inside → checked in. Plus mocked, low-accuracy, stale and impossible-travel fixes rejected and audited |
+| Multi-day shows require daily re-entry | ✅ | Day-2 access requires a new check-in; the day-1 row doesn't carry over; outside hours → `not_open` with `opensAt` |
+| A user who never enters is never charged | ✅ | Registered with a saved card, the show ends with no check-in → zero charges at the provider |
+| A second entry is never charged again | ✅ | Re-entry the same day and on day 2 → `charged: false`; 5 concurrent check-ins → one charge |
+| Ended shows can't be entered | ✅ | After `endFinishedShows`, check-in → `show_ended`; registration → 410 |
+| Lint, typecheck, tests | ✅ | 264 tests passing (API 107 + 2 live-only skipped, web 42, mobile 27, packages 88) |
+| No secrets in client bundles | ✅ | Web and mobile bundles rebuilt with canary env: 173 files scanned, clean |
+
+### Bugs found and fixed
+- Show de-duplication merged two different shows in the same city with generic names. City-only matches now need name similarity ≥ 0.75.
+- The mobile session mock caused a render loop in tests, which was fixed with a stable object. Payment records were set to cascade-delete with the account. They are now kept with `user_id` set to null, per the Privacy Policy draft.
+
+### Assumptions (Phase 4)
+- Check-in opens at the listed opening time (`earlyMinutes: 0`). Shows with no listed hours use 09:00–17:00 local time. The fix must be ≤ 120 s old with accuracy ≤ 100 m. All of these are in config.
+- Cancelling a registration after paying is refused. Refunds are a support process for now.
+- Tax: the consent text says "plus tax". Stripe Tax and the store tax setup are not configured.
+
+### Decisions needed from the owner
+1. **Stripe account:** set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` on the server and `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` on the web. Until then, the web shows a hint instead of the card form, and tests use a fake provider.
+2. **Store billing:** RevenueCat (recommended) or direct store APIs, plus App Store Connect and Play Console products `show_pass_us` and `show_pass_ca`. Until then, "Unlock show" is disabled in the app.
+3. **Small business programs** (15% fee): enroll with Apple and Google. Recommended yes.
+4. **Refund policy** for cancelled shows and after-purchase cancellation.
 
 ---
 

@@ -173,7 +173,9 @@ export class ShowImporter {
       const near = Number(c.meters) <= cfg.dedupeRadiusMeters;
       // A matching venue lowers the bar for the name (sources often word show names differently).
       const score = nameSim + (near ? 0.25 : 0) + (venueSim > 0.6 ? 0.15 : 0);
-      const ok = nameSim >= cfg.nameSimilarity || (near && venueSim > 0.6 && nameSim >= cfg.nameSimilarity - 0.15);
+      // Same venue: a moderately similar name is enough. Same city only: names must nearly match,
+      // or two different shows in one city that weekend ("… Card Show") would be merged.
+      const ok = near ? nameSim >= cfg.nameSimilarity || (venueSim > 0.6 && nameSim >= cfg.nameSimilarity - 0.15) : nameSim >= 0.75;
       if (ok && (!best || score > best.score)) best = { id: c.id, score };
     }
     return best?.id ?? null;

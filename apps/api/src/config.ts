@@ -37,6 +37,12 @@ const envSchema = z.object({
   S3_BUCKET: z.string().default('plaaka-images'),
   S3_ACCESS_KEY_ID: z.string().optional(),
   S3_SECRET_ACCESS_KEY: z.string().optional(),
+  /** Card payments for the web pre-purchase path (ADR 0002). Unset = payments disabled (dev/test use a fake). */
+  STRIPE_SECRET_KEY: z.string().optional(),
+  /** Public web URL where US-storefront app users can buy a pass (ADR 0002 step 3). */
+  WEB_PURCHASE_URL: z.string().url().optional(),
+  /** Phase 6: require App Attest / Play Integrity on check-in. */
+  ATTESTATION_REQUIRED: bool.default(false),
   /** Self-hosted Nominatim (the public instance is refused; ADR 0006). Unset = only sources with coordinates import. */
   GEOCODER_URL: z.string().url().optional(),
   /** Overpass endpoint for venue footprints (self-hosted or paid for production). Unset = circular zones. */
@@ -65,6 +71,16 @@ const businessSchema = z.object({
   catalogMatchConfidenceThreshold: z.number().min(0).max(1),
   maxCardUploadsPerDay: z.number().int().positive(),
   majorShow: z.object({ minDays: z.number().int().positive(), minVendors: z.number().int().positive() }),
+  checkin: z.object({
+    earlyMinutes: z.number().int().min(0).max(240),
+    defaultOpens: z.string().regex(/^\d{2}:\d{2}$/),
+    defaultCloses: z.string().regex(/^\d{2}:\d{2}$/),
+    fixMaxAgeSeconds: z.number().int().positive(),
+    presenceFreshSeconds: z.number().int().positive(),
+    entryTokenMinutes: z.number().int().positive(),
+  }),
+  storeProducts: z.object({ US: z.string(), CA: z.string() }),
+  prepayConsentVersion: z.string(),
   showImport: z.object({ dedupeRadiusMeters: z.number().positive(), nameSimilarity: z.number().min(0).max(1), logoSizePx: z.number().int().positive() }),
 });
 

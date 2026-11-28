@@ -29,5 +29,18 @@
     "dedupeRadiusMeters": 500,
     "nameSimilarity": 0.45,
     "logoSizePx": 256
-  }
+  },
+  "checkin": {
+    "earlyMinutes": 0,
+    "defaultOpens": "09:00",
+    "defaultCloses": "17:00",
+    "fixMaxAgeSeconds": 120,
+    "presenceFreshSeconds": 300,
+    "entryTokenMinutes": 20
+  },
+  "storeProducts": {
+    "US": "show_pass_us",
+    "CA": "show_pass_ca"
+  },
+  "prepayConsentVersion": "2026-11-28-v1"
 }

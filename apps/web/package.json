@@ -14,13 +14,15 @@
   "dependencies": {
     "@plaaka/api-client": "workspace:*",
     "@plaaka/brand": "workspace:*",
+    "@plaaka/legal": "workspace:*",
     "@plaaka/tokens": "workspace:*",
     "@plaaka/types": "workspace:*",
+    "@plaaka/validation": "workspace:*",
+    "@stripe/react-stripe-js": "^7.1.0",
+    "@stripe/stripe-js": "^10.4.0",
     "next": "16.4.6",
     "react": "19.3.0",
-    "react-dom": "19.3.0",
-    "@plaaka/legal": "workspace:*",
-    "@plaaka/validation": "workspace:*"
+    "react-dom": "19.3.0"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.6.0",

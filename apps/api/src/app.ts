@@ -22,6 +22,9 @@ import { CatalogService } from './modules/catalog/service.js';
 import type { CatalogAdapter } from './modules/catalog/types.js';
 import { cardRoutes } from './modules/cards/routes.js';
 import { showRoutes } from './modules/shows/routes.js';
+import { attendanceRoutes } from './modules/attendance/routes.js';
+import { AttendanceService, MemoryLastFixStore, RedisLastFixStore } from './modules/attendance/service.js';
+import { FakeCardProvider, StripeCardProvider, UnconfiguredStoreVerifier, type CardPaymentProvider, type StoreVerifier } from './modules/payments/providers.js';
 import { CardService } from './modules/cards/service.js';
 import { ClaudeCardClassifier, UnavailableClassifier, type CardClassifier } from './modules/classifier/classifier.js';
 import { MemoryObjectStorage, type ObjectStorage } from './modules/storage/object-storage.js';
@@ -41,9 +44,13 @@ export interface AppDeps {
   catalogAdapters?: CatalogAdapter[];
   /** Tests: pin "today" for the weekly calendar. */
   today?: () => string;
+  /** Tests: control the clock for check-in windows. */
+  now?: () => Date;
+  cardPayments?: CardPaymentProvider | null;
+  storeVerifier?: StoreVerifier;
 }
 
-export async function buildApp({ env, business, db, mailer, storage, redis, classifier, catalogAdapters, today }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp({ env, business, db, mailer, storage, redis, classifier, catalogAdapters, today, now, cardPayments, storeVerifier }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     trustProxy: env.TRUST_PROXY,
     bodyLimit: 1_048_576,
@@ -114,6 +121,7 @@ export async function buildApp({ env, business, db, mailer, storage, redis, clas
       mailer: mailer ?? new ConsoleMailer(),
       storage: storage ?? new MemoryObjectStorage(),
       requireAuth: makeRequireAuth({ db, tokens, sessions, allowedOrigins: origins }),
+      onAccountDeleted: [],
     };
     await authRoutes(app, ctx);
     await meRoutes(app, ctx);
@@ -133,6 +141,24 @@ export async function buildApp({ env, business, db, mailer, storage, redis, clas
     app.decorate('cards', cards);
     await cardRoutes(app, ctx, cards);
     await showRoutes(app, ctx, today);
+    const attendance = new AttendanceService({
+      db,
+      env,
+      business,
+      // Real Stripe when configured; the fake only outside production, so dev flows work end to end.
+      cards: cardPayments !== undefined ? cardPayments : env.STRIPE_SECRET_KEY ? new StripeCardProvider(env.STRIPE_SECRET_KEY) : env.NODE_ENV === 'production' ? null : new FakeCardProvider(),
+      store: storeVerifier ?? new UnconfiguredStoreVerifier(),
+      lastFix: redis ? new RedisLastFixStore(redis) : new MemoryLastFixStore(),
+      now: now ?? (() => new Date()),
+    });
+    app.decorate('attendance', attendance);
+    const cardProvider = attendance.cardProvider;
+    if (cardProvider) {
+      ctx.onAccountDeleted.push(async (u) => {
+        if (u.stripeCustomerId) await cardProvider.deleteCustomer(u.stripeCustomerId);
+      });
+    }
+    await attendanceRoutes(app, ctx, attendance);
   }
   return app;
 }
@@ -141,5 +167,6 @@ declare module 'fastify' {
   interface FastifyInstance {
     business: BusinessConfig;
     cards?: CardService;
+    attendance?: AttendanceService;
   }
 }

@@ -18,6 +18,13 @@ const storage = buildStorage(env);
 const app = await buildApp({ env, business, mailer, storage, ...(db ? { db } : {}), ...(redis ? { redis } : {}) });
 await app.listen({ host: env.HOST, port: env.PORT });
 
+// Nullify shows once their last day closes (build prompt §8). Idempotent, so every instance may run it.
+if (app.attendance) {
+  const end = () => app.attendance!.endFinishedShows().catch((err) => app.log.error({ err }, 'ending shows failed'));
+  void end();
+  setInterval(end, 5 * 60_000).unref();
+}
+
 if (db && env.RUN_SHOW_IMPORTS) {
   const { geocoder, footprints } = buildGeo(env);
   const importer = new ShowImporter({ db, env, business, geocoder, footprints, storage, mailer, fetcher: new PoliteFetcher(), log: app.log });

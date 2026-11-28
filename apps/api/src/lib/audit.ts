@@ -13,7 +13,13 @@ export type AuditEvent =
   | 'password_changed'
   | 'account_deleted'
   | 'user_banned'
-  | 'user_unbanned';
+  | 'user_unbanned'
+  | 'checkin'
+  | 'checkin_rejected'
+  | 'prepay_saved'
+  | 'payment_succeeded'
+  | 'payment_failed'
+  | 'duplicate_purchase_refund_needed';
 
 export async function audit(
   db: Db,

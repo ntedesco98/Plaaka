@@ -10,12 +10,13 @@ import { MemoryObjectStorage } from '../modules/storage/object-storage.js';
 import { MockCatalogAdapter } from '../modules/catalog/adapters/mock.js';
 import type { CatalogAdapter } from '../modules/catalog/types.js';
 import { UnavailableClassifier, type CardClassifier } from '../modules/classifier/classifier.js';
+import type { CardPaymentProvider, StoreVerifier } from '../modules/payments/providers.js';
 
 export const TEST_DB_URL = process.env.TEST_DATABASE_URL ?? 'postgres://plaaka:plaaka@localhost:5432/plaaka_test';
 export const WEB_ORIGIN = 'https://web.plaaka.test';
 
 /** Each test file gets its own Postgres schema, migrated from scratch, and dropped afterwards. */
-export async function createHarness(opts: { classifier?: CardClassifier; catalogAdapters?: CatalogAdapter[]; today?: () => string; env?: Record<string, string> } = {}) {
+export async function createHarness(opts: { classifier?: CardClassifier; catalogAdapters?: CatalogAdapter[]; today?: () => string; now?: () => Date; env?: Record<string, string>; cardPayments?: CardPaymentProvider | null; storeVerifier?: StoreVerifier } = {}) {
   const schema = `t_${randomBytes(6).toString('hex')}`;
   const admin = createDb(TEST_DB_URL);
   await sql.raw(`create schema ${schema}`).execute(admin);
@@ -36,6 +37,9 @@ export async function createHarness(opts: { classifier?: CardClassifier; catalog
     catalogAdapters: opts.catalogAdapters ?? [new MockCatalogAdapter()],
     classifier: opts.classifier ?? new UnavailableClassifier(),
     ...(opts.today ? { today: opts.today } : {}),
+    ...(opts.now ? { now: opts.now } : {}),
+    ...(opts.cardPayments !== undefined ? { cardPayments: opts.cardPayments } : {}),
+    ...(opts.storeVerifier ? { storeVerifier: opts.storeVerifier } : {}),
   });
 
   /** Each request comes from a random IP unless one is given, so per-IP auth limits don't interfere. */

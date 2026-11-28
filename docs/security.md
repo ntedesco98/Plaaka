@@ -64,6 +64,19 @@ What is enforced today, and where. Items for later phases are listed at the end.
 | Abuse | Upload limit of 60/h per IP, plus a per-user daily cap (config). Catalog sources are paced below their published limits and cached. |
 | Server-only logic | The bundle check confirms no Anthropic SDK, model name or catalog host appears in any web or mobile bundle. |
 
+## Check-in and payments (Phase 4)
+
+| Area | Control |
+|---|---|
+| Location | The server decides inside or outside the zone using PostGIS `ST_Covers`. Clients send a fix and never a verdict. Fixes are rejected when they are flagged as mocked, have accuracy worse than the configured limit, are stale or from the future, or imply impossible travel since the last fix. Mocked fixes and impossible travel are audit-logged. |
+| Location privacy | Raw coordinates are kept only in Redis, for 30 minutes, for the travel check. The database stores the outcome only (`show_checkins` has no coordinate columns, and a test enforces this). |
+| Charges | One `show_passes` row per (user, show), enforced by a unique constraint. Stripe off-session charges use an idempotency key derived from the pass and payment method. Concurrent check-ins produce one charge (tested). Only failed Stripe rows are retried. |
+| Consent | Saving a card requires explicit consent text, whose version is stored with the registration. The SetupIntent's customer and show metadata are verified server-side before the card is accepted. |
+| Store unlock | A single-use entry token (stored hashed, 20 minutes) is issued only after a verified unpaid entry. It ties the purchase to (user, show). Receipt verification is server-side. The verifier is **not configured** in this build, so it refuses. |
+| Show end | A job sets `ended_at` and deletes outstanding entry tokens. Ended shows refuse registration and check-in. |
+| Account deletion | Saved cards are removed at Stripe by deleting the customer. Pass records are kept for accounting with `user_id` set to null. |
+| Attestation | `ATTESTATION_REQUIRED` hook in place; App Attest / Play Integrity verification lands in Phase 6. |
+
 ## Later phases
 
 Least-privilege DB roles and encryption at rest are deployment configuration (see PROGRESS.md, open items). EXIF stripping (Phase 2). Attestation (App Attest / Play Integrity), certificate pinning, honeypots and canary records, and scraping detection (Phase 6).

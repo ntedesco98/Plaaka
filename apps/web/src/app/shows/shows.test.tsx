@@ -2,17 +2,19 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShowDetail, ShowSummary, ShowsWeekResponse } from '@plaaka/validation';
+import { ApiError } from '@plaaka/api-client';
 import { axeViolations } from '@/test/axe';
 
 const push = vi.hoisted(() => vi.fn());
 const router = vi.hoisted(() => ({ push, replace: push }));
 const search = vi.hoisted(() => ({ value: new URLSearchParams('week=2026-12-06') }));
 vi.mock('next/navigation', () => ({ useRouter: () => router, useSearchParams: () => search.value, usePathname: () => '/shows' }));
-const api = vi.hoisted(() => ({ listShows: vi.fn(), getShow: vi.fn(), requestShowCorrection: vi.fn(), imageUrl: (p: string) => `https://api.test${p}` }));
+const api = vi.hoisted(() => ({ listShows: vi.fn(), getShow: vi.fn(), requestShowCorrection: vi.fn(), listCards: vi.fn(), getRegistration: vi.fn(), register: vi.fn(), updateRegistration: vi.fn(), unregister: vi.fn(), imageUrl: (p: string) => `https://api.test${p}` }));
 vi.mock('@/lib/api', () => ({ api }));
 
 const { ShowsCalendar } = await import('./ShowsCalendar');
 const { ShowDetailView } = await import('./[id]/ShowDetailView');
+const { RegistrationPanel } = await import('./[id]/RegistrationPanel');
 
 const lone: ShowSummary = {
   id: 's1',
@@ -41,6 +43,8 @@ const nearby: ShowsWeekResponse = { weekStart: '2026-12-06', weekEnd: '2026-12-1
 
 beforeEach(() => {
   vi.clearAllMocks();
+  api.listCards.mockResolvedValue({ cards: [], total: 0 });
+  api.getRegistration.mockRejectedValue(new ApiError(404, 'not_registered', 'Not registered'));
   search.value = new URLSearchParams('week=2026-12-06');
   document.body.insertAdjacentHTML('beforeend', '<div id="sr-announcer"></div>');
 });
@@ -145,5 +149,35 @@ describe('show detail', () => {
     await user.click(screen.getByRole('button', { name: 'Send request' }));
     expect(api.requestShowCorrection).toHaveBeenCalledWith('s1', { kind: 'correction', message: 'Doors open at 8 AM on Saturday.' });
     expect(await screen.findByText(/We received your request/)).toBeInTheDocument();
+  });
+});
+
+describe('registration (web)', () => {
+  const detail = { ...lone, addressLine: null, postalCode: null, website: null, lat: 32.8, lng: -96.82, price: { amountMinor: 499, currency: 'USD' as const }, registered: false };
+  const card = (id: string, description: string, forTrade: boolean) => ({ id, description, forTrade, status: 'identified' }) as never;
+
+  it('pre-selects cards marked for trade; vendor needs a table number; accessible', async () => {
+    const user = userEvent.setup();
+    api.listCards.mockResolvedValue({ cards: [card('c1', '2018 Topps Chrome Shohei Ohtani #150', true), card('c2', '2003 Topps Chrome LeBron James #111', false)], total: 2 });
+    api.register.mockResolvedValue({ showId: 's1', registeredAt: '2026-11-28T00:00:00Z', cardIds: ['c1'], vendor: { tableNumber: 'B12' }, prepay: null, pass: null, today: null, showEnded: false });
+    const { container } = render(<RegistrationPanel show={detail} />);
+    expect(await screen.findByLabelText('2018 Topps Chrome Shohei Ohtani #150')).toBeChecked();
+    expect(screen.getByLabelText('2003 Topps Chrome LeBron James #111')).not.toBeChecked();
+    expect(await axeViolations(container)).toEqual([]);
+    await user.click(screen.getByLabelText('I have a table at this show'));
+    await user.click(screen.getByRole('button', { name: 'Register (free)' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter your table number');
+    await user.type(screen.getByLabelText(/^Table number/), 'B12');
+    await user.click(screen.getByRole('button', { name: 'Register (free)' }));
+    expect(api.register).toHaveBeenCalledWith('s1', { cardIds: ['c1'], vendor: { tableNumber: 'B12' } });
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'You’re registered' })).toHaveFocus());
+    expect(screen.getByText(/1 card will be visible/)).toHaveTextContent('vendor at table B12');
+    expect(screen.getByText(/You’ll pay \$4.99 USD when you first check in/)).toBeInTheDocument();
+  });
+
+  it('signed-out visitors are asked to sign in', async () => {
+    api.listCards.mockRejectedValue(new ApiError(401, 'unauthenticated', 'Sign in'));
+    render(<RegistrationPanel show={detail} />);
+    expect(await screen.findByRole('link', { name: 'Sign in to register' })).toHaveAttribute('href', '/login');
   });
 });

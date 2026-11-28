@@ -79,6 +79,13 @@ In-app, **native** non-IAP payment processing (for example a Stripe payment shee
 3. OK to use **RevenueCat**? It's free up to a revenue threshold, then a percentage of tracked revenue.
 4. Should we enroll in Apple's and Google's **small business programs** (15% instead of 30% under $1M per year)? This should be a yes.
 
+## Implementation notes (Phase 4, 2026-11-28)
+
+- **Web pre-purchase:** Stripe SetupIntent (Payment Element) plus a versioned consent checkbox. On the first verified check-in, the server charges the saved card off-session, once. A declined card becomes `payment_required` with `failureCode`, and the user can then add another card or use the store fallback.
+- **Store fallback:** a `StoreVerifier` interface. The only implementation in this build is `UnconfiguredStoreVerifier`, which refuses every receipt, so the app shows "Unlock show" disabled. Wiring RevenueCat (or direct App Store Server API / Play Developer API) needs your decision and store accounts.
+- **US link-out:** `payment_required.webPurchaseUrl` is set only when the request's storefront is `US` and `WEB_PURCHASE_URL` is configured. Canadian builds never get it.
+- **Duplicates:** a store purchase for an already-paid show returns `already_paid`, and `duplicate_purchase_refund_needed` is audit-logged. Automatic refund via the store API comes with the verifier.
+
 ## Sources
 
 - [Apple 10-Q (FY2026, Jun 27 2026), legal proceedings](https://www.sec.gov/Archives/edgar/data/0000320193/000032019326000020/aapl-20260627.htm)

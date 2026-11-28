@@ -57,7 +57,7 @@ export async function meRoutes(app: FastifyInstance, ctx: AccountContext): Promi
   app.delete('/me', { ...auth, config: { rateLimit: { max: 5, timeWindow: '15 minutes' } } }, async (req, reply) => {
     const { password } = deleteAccountRequest.parse(req.body);
     const userId = req.userId!;
-    const user = await db.selectFrom('users').select(['password_hash', 'email']).where('id', '=', userId).executeTakeFirstOrThrow();
+    const user = await db.selectFrom('users').select(['password_hash', 'email', 'stripe_customer_id']).where('id', '=', userId).executeTakeFirstOrThrow();
     if (!(await verifyPassword(user.password_hash, password))) {
       throw new HttpError(403, 'wrong_password', 'Your password is incorrect');
     }
@@ -66,6 +66,9 @@ export async function meRoutes(app: FastifyInstance, ctx: AccountContext): Promi
       await audit(trx, 'account_deleted', { userId, meta: { initiatedBy: 'user' } });
     });
     const removedObjects = await storage.deletePrefix(userPrefix(userId));
+    for (const hook of ctx.onAccountDeleted) {
+      await hook({ id: userId, stripeCustomerId: user.stripe_customer_id }).catch((err) => req.log.error({ err, userId }, 'account deletion clean-up failed'));
+    }
     req.log.info({ userId, removedObjects }, 'account deleted');
     await mailer.send(templates.accountDeleted(user.email));
     for (const c of [ACCESS_COOKIE, REFRESH_COOKIE]) reply.clearCookie(c, { path: '/', secure: true, httpOnly: true, sameSite: 'strict' });

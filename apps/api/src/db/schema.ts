@@ -21,6 +21,7 @@ export interface UsersTable {
   theme_preference: Generated<'system' | 'light' | 'dark'>;
   banned_at: NullableTimestamp;
   ban_reason: string | null;
+  stripe_customer_id: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
 }
@@ -135,6 +136,7 @@ export interface ShowsTable {
   field_sources: Json<Record<string, string>>;
   hidden: Generated<boolean>;
   is_canary: Generated<boolean>;
+  ended_at: ColumnType<Date | null, Date | null | undefined, Date | null>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
 }
@@ -160,7 +162,51 @@ export interface ShowRegistrationsTable {
   id: string;
   user_id: string;
   show_id: string;
+  is_vendor: Generated<boolean>;
+  table_number: string | null;
+  prepay_payment_method: string | null;
+  prepay_consent_at: Date | null;
+  prepay_consent_version: string | null;
   created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+export interface RegistrationCardsTable {
+  registration_id: string;
+  card_id: string;
+}
+
+export interface ShowPassesTable {
+  id: string;
+  user_id: string | null;
+  show_id: string;
+  source: 'stripe' | 'apple' | 'google';
+  status: 'pending' | 'paid' | 'failed' | 'refunded';
+  amount_minor: number;
+  currency: 'USD' | 'CAD';
+  provider_ref: string | null;
+  failure_code: string | null;
+  created_at: Generated<Date>;
+  paid_at: Date | null;
+}
+
+export interface ShowCheckinsTable {
+  id: string;
+  user_id: string;
+  show_id: string;
+  show_day: ColumnType<string, string, string>;
+  verified_at: Date;
+  access_until: Date;
+  last_in_zone_at: Date;
+  platform: string;
+}
+
+export interface EntryTokensTable {
+  token_hash: Buffer;
+  user_id: string;
+  show_id: string;
+  expires_at: Date;
+  used_at: Date | null;
 }
 
 export interface NotificationsTable {
@@ -205,6 +251,10 @@ export interface Database {
   show_days: ShowDaysTable;
   show_sources: ShowSourcesTable;
   show_registrations: ShowRegistrationsTable;
+  registration_cards: RegistrationCardsTable;
+  show_passes: ShowPassesTable;
+  show_checkins: ShowCheckinsTable;
+  entry_tokens: EntryTokensTable;
   notifications: NotificationsTable;
   show_correction_requests: ShowCorrectionRequestsTable;
   import_runs: ImportRunsTable;

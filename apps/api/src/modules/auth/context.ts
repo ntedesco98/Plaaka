@@ -14,4 +14,6 @@ export interface AccountContext {
   tokens: TokenService;
   sessions: SessionService;
   requireAuth: (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
+  /** Clean-up at external providers when an account is deleted (e.g. saved cards at Stripe). */
+  onAccountDeleted: Array<(user: { id: string; stripeCustomerId: string | null }) => Promise<void>>;
 }

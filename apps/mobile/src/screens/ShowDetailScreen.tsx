@@ -6,6 +6,7 @@ import { announce } from '@/lib/announce';
 import { fromApi, type FormErrors } from '@/lib/form';
 import { useTheme } from '@/theme/ThemeProvider';
 import { Body, Button, Card, ErrorSummary, Field, Heading, styles as ui } from '@/ui/primitives';
+import { ShowAttendance } from './ShowAttendance';
 
 export function ShowDetailScreen({ id }: { id: string }) {
   const { colors } = useTheme();
@@ -67,7 +68,7 @@ export function ShowDetailScreen({ id }: { id: string }) {
         <Text style={[ui.h1, { color: colors.text }]}>{`${formatPrice(show.price)} ${show.price.currency}`}</Text>
         <Body>Charged only when you check in at the show. One charge covers every day of the show.</Body>
         <Body>{`${show.attendeeCount} ${show.attendeeCount === 1 ? 'Plaaka attendee has' : 'Plaaka attendees have'} registered.`}</Body>
-        {show.registered ? <Body>You’re registered for this show.</Body> : <Button label="Register (free)" disabled onPress={() => undefined} hint="Registration opens in the next Plaaka update" />}
+        <ShowAttendance show={show} />
         {show.website ? <Button variant="link" label="Organizer’s website" onPress={() => Linking.openURL(show.website!)} /> : null}
       </Card>
 

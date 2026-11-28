@@ -6,6 +6,7 @@ import { ErrorSummary, type FormErrors } from '@/components/forms/ErrorSummary';
 import { Field } from '@/components/forms/Field';
 import { SubmitButton } from '@/components/forms/SubmitButton';
 import { MobileOnlyNotice } from '@/components/MobileOnlyNotice';
+import { RegistrationPanel } from './RegistrationPanel';
 import { api } from '@/lib/api';
 import { announce } from '@/lib/announce';
 import { fromApi } from '@/lib/form-errors';
@@ -111,20 +112,7 @@ export function ShowDetailView({ id }: { id: string }) {
           {show.attendeeCount} {show.attendeeCount === 1 ? 'Plaaka attendee has' : 'Plaaka attendees have'} registered. Their cards become visible once the show
           starts and you’ve checked in.
         </p>
-        {show.registered ? (
-          <p>
-            <strong>You’re registered for this show.</strong>
-          </p>
-        ) : (
-          <>
-            <button type="button" className="button primary" disabled aria-describedby="register-note">
-              Register (free)
-            </button>
-            <p id="register-note" className="hint">
-              Registration opens in the next Plaaka update.
-            </p>
-          </>
-        )}
+        <RegistrationPanel show={show} />
         {show.website ? (
           <p>
             <a href={show.website} target="_blank" rel="noopener noreferrer">

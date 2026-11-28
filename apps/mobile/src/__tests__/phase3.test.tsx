@@ -8,6 +8,8 @@ import { a11yAudit } from './a11y';
 const mockRouter = { push: jest.fn(), replace: jest.fn() };
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }));
 const mockApi = { listShows: jest.fn(), getShow: jest.fn(), requestShowCorrection: jest.fn(), imageUrl: (p: string) => `https://api.test${p}` };
+const mockSession = { me: null, loading: false, setMe: jest.fn(), signOut: jest.fn() };
+jest.mock('@/lib/session', () => ({ useSession: () => mockSession }));
 jest.mock('@/lib/api', () => ({
   get api() {
     return mockApi;

@@ -5,6 +5,11 @@ import {
   availabilityResponse,
   cardListResponse,
   showDetail,
+  registrationResponse,
+  checkinResponse,
+  presenceResponse,
+  type RegistrationRequest,
+  type LocationFix,
   showsWeekResponse,
   type ShowsQuery,
   cardResponse,
@@ -185,6 +190,25 @@ export function createApiClient(opts: ApiClientOptions) {
     getShow: (id: string) => request('GET', `/shows/${encodeURIComponent(id)}`, showDetail, undefined, { retry: false }),
     requestShowCorrection: (id: string, b: { kind: 'correction' | 'removal'; message: string; email?: string }) =>
       request('POST', `/shows/${encodeURIComponent(id)}/corrections`, acceptedResponse, b, { auth: false, retry: false }),
+
+    getRegistration: (showId: string) => request('GET', `/shows/${encodeURIComponent(showId)}/registration`, registrationResponse),
+    register: (showId: string, b: RegistrationRequest = {}) => request('POST', `/shows/${encodeURIComponent(showId)}/registration`, registrationResponse, b),
+    updateRegistration: (showId: string, b: RegistrationRequest) => request('PATCH', `/shows/${encodeURIComponent(showId)}/registration`, registrationResponse, b),
+    unregister: async (showId: string) => {
+      await request('DELETE', `/shows/${encodeURIComponent(showId)}/registration`, null);
+    },
+    startPrepay: (showId: string) =>
+      request(
+        'POST',
+        `/shows/${encodeURIComponent(showId)}/registration/prepay`,
+        z.object({ setupIntentId: z.string(), clientSecret: z.string(), consentVersion: z.string(), price: z.object({ amountMinor: z.number(), currency: z.enum(['USD', 'CAD']) }) }),
+      ),
+    confirmPrepay: (showId: string, setupIntentId: string, consentVersion: string) =>
+      request('POST', `/shows/${encodeURIComponent(showId)}/registration/prepay/confirm`, registrationResponse, { setupIntentId, consentVersion }),
+    checkIn: (showId: string, fix: LocationFix) => request('POST', `/shows/${encodeURIComponent(showId)}/checkins`, checkinResponse, fix),
+    presence: (showId: string, fix: LocationFix) => request('POST', `/shows/${encodeURIComponent(showId)}/presence`, presenceResponse, fix),
+    redeemStorePurchase: (b: { platform: 'ios' | 'android'; entryToken: string; transactionId: string; receipt?: string }) =>
+      request('POST', '/passes/store', z.object({ status: z.enum(['paid', 'already_paid']) }), b),
 
     /** Upload a card's front and back photos. `form` must contain `front` and `back` file parts. */
     uploadCard: (form: FormData): Promise<CardResponse> => request('POST', '/cards', cardResponse, form),

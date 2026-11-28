@@ -91,5 +91,18 @@ Same steps as iOS. Radios read as "Selected/Not selected, System, radio button".
 3. **Web with NVDA and VoiceOver:** the headings list shows "Card shows", the week (h2), then seven days (h3). The view radio group reads "View, Calendar, radio, checked". The week buttons say which week they go to.
 4. At 200% font size and 400% zoom, the seven-day grid becomes a single column without horizontal scrolling.
 
+### Phase 4: registration and check-in
+
+**Automated:**
+- `apps/web/src/app/shows/shows.test.tsx`: the signed-out state offers "Sign in to register". In the register form, cards marked for trade are pre-checked, and the vendor table number is required and linked to its error. After registering, the heading "You’re registered" takes focus. axe passes.
+- `apps/mobile/src/__tests__/phase4.test.tsx`: cards are switches named after the card. Registering announces "You’re registered for [Show]". Check-in announces "You’re checked in to [Show]…", rejections are announced and shown as an alert, and payment-required offers "Unlock show for $X". Presence announces "You’ve left the show zone. Messaging is paused." and "You’re back in the show zone. Messaging is on." once per change.
+
+**Manual (real devices, at a test venue or with a simulated location in Xcode / the Android emulator):**
+1. Register for a show. Each card switch reads its card name and on/off. Turn on "I have a table at this show" and leave the table number empty. "Enter your table number" should be announced.
+2. Outside the zone, tap Check in. You should hear "You’re not at the show yet… about N meters from the show area."
+3. Move inside. You should hear "You’re checked in to [Show]". Walk out and wait about 3 minutes. You should hear "You’ve left the show zone. Messaging is paused." Walk back in and you should hear the "back in the show zone" message.
+4. Turn on a mock-location app (Android developer options). Check-in must be refused with a spoken reason.
+5. **Web:** With a screen reader, the consent text is read before the "Save card" button. Stripe's card fields are labelled in its iframe.
+
 ### Later phases
-- Phase 4/5: announcements "You're checked in to [Show]", "You've left the show zone — messaging is paused", payment results, and search result counts.
+- Phase 5: search result counts and message announcements.
