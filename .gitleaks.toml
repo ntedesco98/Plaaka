@@ -6,3 +6,5 @@ useDefault = true
 [allowlist]
 description = "Documented placeholders and the scanner's own self-test"
 paths = ['''scripts/check-client-bundles\.mjs''', '''\.env\.example''', '''docker-compose\.yml''']
+# The deliberately forged JWT in apps/api/src/accounts.test.ts (signature is the word "signature").
+regexes = ['''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiJ4Iiwic2lkIjoieSJ9\.c2lnbmF0dXJl''']
