@@ -89,12 +89,12 @@ Focus: {"tag":"input","role":"checkbox","name":"I’m 18 or older and I agree to
             - /url: "#field-acceptTerms"
     - text: Email
     - paragraph: Enter a valid email address, like name@example.com
-    - textbox "Email" [invalid]: walkthrough_7f7788@example.com
+    - textbox "Email" [invalid]: walkthrough_59d0b7@example.com
     - text: Username
     - paragraph: 3–24 characters. Letters, numbers, underscores or periods. Other attendees see this.
     - paragraph: Use at least 3 characters
-    - textbox "Username" [invalid]: walker_7f7788
-    - status: walker_7f7788 is available
+    - textbox "Username" [invalid]: walker_59d0b7
+    - status: walker_59d0b7 is available
     - text: Password
     - paragraph: At least 12 characters. A short phrase works well.
     - paragraph: Use at least 12 characters
@@ -149,7 +149,7 @@ Focus: {"tag":"h1","role":"h1","name":"Check your email","id":"done-heading"}
     - heading "Check your email" [level=1]
     - paragraph:
       - text: We sent a confirmation link to
-      - strong: walkthrough_7f7788@example.com
+      - strong: walkthrough_59d0b7@example.com
       - text: . Open it to finish creating your account, then sign in.
     - paragraph: Didn’t get it? Check your spam folder, or
     - button "Send the email again"
@@ -176,11 +176,11 @@ Focus: {"role":"body","name":""}
 ```yaml
 - main:
   - heading "Settings" [level=1]
-  - paragraph: Signed in as walkthrough_7f7788@example.com
+  - paragraph: Signed in as walkthrough_59d0b7@example.com
   - region "Profile":
     - heading "Profile" [level=2]
     - text: Username
-    - textbox "Username": walker_7f7788
+    - textbox "Username": walker_59d0b7
     - button "Save username"
   - region "Location":
     - heading "Location" [level=2]
@@ -227,11 +227,11 @@ Focus: {"tag":"input","role":"password","name":"Enter your password to confirm",
 ```yaml
 - main:
   - heading "Settings" [level=1]
-  - paragraph: Signed in as walkthrough_7f7788@example.com
+  - paragraph: Signed in as walkthrough_59d0b7@example.com
   - region "Profile":
     - heading "Profile" [level=2]
     - text: Username
-    - textbox "Username": walker_7f7788
+    - textbox "Username": walker_59d0b7
     - button "Save username"
   - region "Location":
     - heading "Location" [level=2]

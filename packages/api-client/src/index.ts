@@ -162,19 +162,29 @@ export function createApiClient(opts: ApiClientOptions) {
     body?: unknown,
     { auth = true, retry = true } = {},
   ): Promise<z.infer<S>> {
+    const diagnose = (why: string, r?: Response) =>
+      console.error(`[plaaka] ${method} ${at(path).pathname}: ${why}${r ? ` (HTTP ${r.status}, ${r.headers.get('content-type') ?? 'no content-type'})` : ''}. Open /status on the website to check the API connection.`);
     let res: Response;
     try {
       res = await raw(method, path, body, auth);
-    } catch {
+      if (res.status === 401 && auth && retry) {
+        if (await refresh()) res = await raw(method, path, body, auth);
+        else opts.onSessionExpired?.();
+      }
+    } catch (e) {
       // DNS, TLS, refused connection, offline: the server never answered.
+      diagnose(`no response (${(e as Error)?.message ?? e})`);
       throw new ApiError(0, 'unreachable', UNREACHABLE);
     }
-    if (res.status === 401 && auth && retry) {
-      if (await refresh()) res = await raw(method, path, body, auth);
-      else opts.onSessionExpired?.();
-    }
     if (res.status === 204) return undefined as z.infer<S>;
-    const json: unknown = await res.json().catch(() => undefined);
+    const isJson = (res.headers.get('content-type') ?? '').includes('json');
+    const json: unknown = isJson ? await res.json().catch(() => undefined) : undefined;
+    // Anything that isn't the Plaaka API's JSON (an HTML page, a proxy error) means the site isn't
+    // connected to the API: misconfigured API_ORIGIN, or the API is down or still starting.
+    if (!isJson || json === undefined) {
+      diagnose('the response is not from the Plaaka API', res);
+      throw new ApiError(res.status || 502, 'unreachable', UNREACHABLE);
+    }
     if (!res.ok) {
       const parsed = errorWithFields.safeParse(json);
       const err: ApiErrorBody['error'] & { fields?: Record<string, string> } = parsed.success
@@ -184,7 +194,13 @@ export function createApiClient(opts: ApiClientOptions) {
           : { code: 'network', message: 'Something went wrong. Please try again.' };
       throw new ApiError(res.status, err.code, err.message, err.fields ?? {});
     }
-    return schema ? schema.parse(json) : (json as z.infer<S>);
+    if (!schema) return json as z.infer<S>;
+    const parsed = schema.safeParse(json);
+    if (!parsed.success) {
+      diagnose('unexpected response shape (website and API versions may differ)', res);
+      throw new ApiError(502, 'bad_response', 'Something went wrong on our side. Please try again in a few minutes.');
+    }
+    return parsed.data;
   }
 
   const noAuth = { auth: false, retry: false };

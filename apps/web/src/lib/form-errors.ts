@@ -16,5 +16,6 @@ export function fromApi(e: unknown): FormErrors {
     if (Object.keys(e.fields).length) return { fields: e.fields };
     return { form: e.message };
   }
-  return { form: 'Something went wrong. Check your connection and try again.' };
+  console.error('[plaaka] unexpected error', e);
+  return { form: 'Something unexpected went wrong. Please try again.' };
 }
