@@ -1,0 +1,66 @@
+# Render Blueprint: the Plaaka API + Postgres (PostGIS) + Redis, for a DEMO deployment.
+# Render dashboard → New → Blueprint → pick this repo. You'll be asked for the website's address.
+# The website itself is on Vercel (apps/web); set its API_ORIGIN to this service's URL.
+#
+# DEMO settings (not for real users): NODE_ENV=development means
+#   - verification and password-reset emails are printed to this service's Logs instead of sent,
+#   - card payments use a built-in fake (no Stripe), and app attestation is off,
+#   - files (card photos, show logos) live on the free instance's disk and reset on each deploy.
+# For production, follow docs/deploy.md (NODE_ENV=production, SMTP, S3, Stripe, attestation).
+services:
+  - type: web
+    name: plaaka-api
+    runtime: node
+    plan: free
+    region: oregon
+    # Installs and builds only the API and the shared packages it uses (not the web or mobile apps).
+    buildCommand: npx --yes pnpm@10.28.0 install --frozen-lockfile --filter "@plaaka/api..." && npx --yes pnpm@10.28.0 --filter "@plaaka/api..." -r run build
+    # Migrations (creates PostGIS etc.), then the fictional DEMO shows (idempotent), then the server.
+    startCommand: node apps/api/dist/db/migrate.js && node apps/api/dist/scripts/import-shows.js config/show-sources.dev.json && node apps/api/dist/server.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: development
+      - key: TRUST_PROXY
+        value: "true"
+      - key: ATTESTATION_REQUIRED
+        value: "false"
+      - key: STORAGE_DRIVER
+        value: fs
+      - key: STORAGE_FS_ROOT
+        value: /tmp/plaaka-objects
+      - key: JWT_SIGNING_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: plaaka-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: plaaka-redis
+          property: connectionString
+      # The website's address, e.g. https://plaaka.vercel.app (no trailing slash). Same value for both.
+      - key: CORS_ORIGINS
+        sync: false
+      - key: PUBLIC_WEB_ORIGIN
+        sync: false
+
+  - type: keyvalue
+    name: plaaka-redis
+    plan: free
+    region: oregon
+    ipAllowList: [] # private network only
+    maxmemoryPolicy: noeviction
+
+databases:
+  - name: plaaka-db
+    plan: free
+    region: oregon
+    databaseName: plaaka
+    user: plaaka
+    postgresMajorVersion: "16"
+    ipAllowList: [] # private network only

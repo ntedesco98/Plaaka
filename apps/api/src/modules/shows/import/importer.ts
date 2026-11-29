@@ -303,7 +303,9 @@ export class ShowImporter {
   /** Downloads the show's logo (respecting robots.txt), or makes a placeholder. */
   private async ensureLogo(id: string, logoUrl: string | null) {
     const show = await this.d.db.selectFrom('shows').select(['name', 'logo_key', 'logo_placeholder']).where('id', '=', id).executeTakeFirstOrThrow();
-    if (show.logo_key && !show.logo_placeholder) return;
+    // Also repair logos whose files are gone (e.g. a host's disk was reset).
+    const present = show.logo_key ? !!(await this.d.storage.get(show.logo_key)) : false;
+    if (show.logo_key && !show.logo_placeholder && present) return;
     const key = `shows/${id}/logo.png`;
     const size = this.d.business.showImport.logoSizePx;
     if (logoUrl && safeUrl(logoUrl)) {
@@ -323,7 +325,7 @@ export class ShowImporter {
         this.d.log?.warn({ err: e, logoUrl }, 'logo download failed; using placeholder');
       }
     }
-    if (!show.logo_key) {
+    if (!show.logo_key || !present) {
       await this.d.storage.put(key, await placeholderLogo(show.name, size), 'image/png');
       await this.d.db.updateTable('shows').set({ logo_key: key, logo_placeholder: true }).where('id', '=', id).execute();
     }
