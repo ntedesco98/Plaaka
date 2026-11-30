@@ -20,3 +20,6 @@ GoogleService-Info.plist
 .DS_Store
 .data/
 /plaaka.bundle
+
+# Local Redis snapshots
+dump.rdb
