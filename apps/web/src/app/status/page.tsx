@@ -14,7 +14,7 @@ async function runChecks(siteOrigin: string): Promise<Check[]> {
   // eslint-disable-next-line no-restricted-properties
   const direct = process.env.NEXT_PUBLIC_API_URL;
   if (!origin && !direct) {
-    return [{ label: 'API address', ok: false, detail: 'Not configured. Set API_ORIGIN in the website’s environment (Vercel → Settings → Environment Variables) to the API’s address, then redeploy.' }];
+    return [{ label: 'API address', ok: false, detail: 'Not configured. Set API_ORIGIN in the website’s environment settings (on your host’s dashboard) to the API’s address, then redeploy.' }];
   }
   const api = origin ?? new URL(direct!).origin;
   const checks: Check[] = [{ label: 'API address', ok: true, detail: `${new URL(api).host}${origin ? ' (through this site’s /api proxy)' : ' (called directly)'}` }];

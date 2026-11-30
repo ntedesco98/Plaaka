@@ -1,28 +1,37 @@
-# Render Blueprint: the Plaaka API + Postgres (PostGIS) + Redis, for a DEMO deployment.
-# Render dashboard → New → Blueprint → pick this repo. You'll be asked for the website's address.
-# The website itself is on Vercel (apps/web); set its API_ORIGIN to this service's URL.
+# Render Blueprint: Plaaka DEMO, entirely on Render.
+#   One web service runs the website (public) and the API (private, behind the website's /api),
+#   plus Postgres 16 (with PostGIS) and Redis, all on free plans.
+# Render dashboard → New → Blueprint → pick this repo → Apply. Nothing to fill in.
 #
-# DEMO settings (not for real users): NODE_ENV=development means
+# DEMO settings (not for real users): NODE_ENV=development on the API means
 #   - verification and password-reset emails are printed to this service's Logs instead of sent,
 #   - card payments use a built-in fake (no Stripe), and app attestation is off,
 #   - files (card photos, show logos) live on the free instance's disk and reset on each deploy.
 # For production, follow docs/deploy.md (NODE_ENV=production, SMTP, S3, Stripe, attestation).
 services:
   - type: web
-    name: plaaka-api
+    name: plaaka
     runtime: node
     plan: free
     region: oregon
-    # Installs and builds only the API and the shared packages it uses (not the web or mobile apps).
-    buildCommand: npx --yes pnpm@10.28.0 install --frozen-lockfile --filter "@plaaka/api..." && npx --yes pnpm@10.28.0 --filter "@plaaka/api..." -r run build
-    # Migrations (creates PostGIS etc.), then the fictional DEMO shows (idempotent), then the server.
-    startCommand: node apps/api/dist/db/migrate.js && node apps/api/dist/scripts/import-shows.js config/show-sources.dev.json && node apps/api/dist/server.js
-    healthCheckPath: /health
+    # Installs and builds only the website, the API and the shared packages (not the mobile app).
+    buildCommand: >-
+      npx --yes pnpm@10.28.0 install --frozen-lockfile --filter "@plaaka/api..." --filter "@plaaka/web..." &&
+      npx --yes pnpm@10.28.0 --filter "@plaaka/api..." --filter "@plaaka/web..." -r run build
+    startCommand: bash scripts/render-start.sh
+    # Checks the website and, through its /api proxy, the API.
+    healthCheckPath: /api/health
     autoDeploy: true
     envVars:
       - key: NODE_VERSION
         value: "22"
-      - key: NODE_ENV
+      # Website build: /api/* is proxied to the API inside this same service.
+      - key: API_ORIGIN
+        value: http://127.0.0.1:4000
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      # API demo mode (see above). Applies to the API process only; the website always runs as production.
+      - key: PLAAKA_API_MODE
         value: development
       - key: TRUST_PROXY
         value: "true"
@@ -43,11 +52,6 @@ services:
           type: keyvalue
           name: plaaka-redis
           property: connectionString
-      # The website's address, e.g. https://plaaka.vercel.app (no trailing slash). Same value for both.
-      - key: CORS_ORIGINS
-        sync: false
-      - key: PUBLIC_WEB_ORIGIN
-        sync: false
 
   - type: keyvalue
     name: plaaka-redis

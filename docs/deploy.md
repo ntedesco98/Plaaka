@@ -10,22 +10,26 @@ Plaaka has three deployable parts. **Vercel hosts only the website.** The API is
 | Redis | Upstash, Redis Cloud or ElastiCache | Rate limits and 30-minute last-fix storage. |
 | Images | S3 or a compatible store (R2, B2) | `STORAGE_DRIVER=s3`, private bucket, SSE on. |
 
-## Quick demo: Render (API) + Vercel (website)
+## Quick demo: everything on Render
 
-1. **Render:** go to Dashboard → **New → Blueprint**, pick `ntedesco98/Plaaka`, and Render reads `render.yaml`. It creates the API (`plaaka-api`), Postgres 16 (`plaaka-db`) and Redis (`plaaka-redis`), all on free plans.
-   - When asked, set `CORS_ORIGINS` and `PUBLIC_WEB_ORIGIN` to your website's address, for example `https://plaaka.vercel.app` (no trailing slash).
-   - The first build takes about 5–10 minutes. Each start runs migrations (which create PostGIS, citext and pg_trgm) and loads the fictional DEMO shows.
-2. **Vercel:** in Settings → Environment Variables, set `API_ORIGIN` to the API's address (for example `https://plaaka-api.onrender.com`), then **Redeploy**.
-3. Open `https://<your-site>/status`. All three checks should show ✓.
+`render.yaml` is a Render Blueprint. It runs the website and the API as **one web service** at one address. The website is public, and the API runs privately behind the website's `/api`. It also creates Postgres 16 (with PostGIS) and Redis, all on free plans.
 
-**Demo limitations** (from `render.yaml`):
-- **Emails aren't sent.** Verification links appear in Render → plaaka-api → **Logs**: search for "Confirm your Plaaka email".
+1. Render dashboard → **New → Blueprint** → pick `ntedesco98/Plaaka` → **Apply**. There's nothing to fill in.
+2. Wait for the **plaaka** service to show **Live** (the first build takes about 10 minutes). Its address looks like `https://plaaka.onrender.com`.
+3. Open `https://<that address>/status`. All three checks should show ✓.
+
+Each start runs migrations (which create PostGIS, citext and pg_trgm), loads the fictional DEMO shows, starts the API on `127.0.0.1:4000`, and then starts the website on Render's port.
+
+**Demo limitations:**
+- **Emails aren't sent.** Verification links appear in Render → plaaka → **Logs**: search for "Confirm your Plaaka email".
 - **Payments are faked.**
 - **Uploaded card photos reset** on every deploy or restart.
-- **The free API sleeps** after 15 minutes idle, so the first request then takes about a minute.
+- **The free service sleeps** after 15 minutes idle, so the first request then takes about a minute.
 - **The free Postgres database expires after 30 days.**
 
-## 1. Website on Vercel
+For production, use paid plans, set `PLAAKA_API_MODE=production` with the production settings below, and add SMTP and S3.
+
+## Production option: website on Vercel
 
 1. Push this repository to GitHub.
 2. In Vercel: **Add New → Project → Import** the repository.
